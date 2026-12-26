@@ -1,0 +1,120 @@
+/* 購入者の画面のデザイン。
+   手がかりは、学校の廊下に貼り出された写真と番号札。目立たせるのは黄色い番号札だけで、
+   写真の周りは白と薄い灰色に抑え、色の見え方を邪魔しない。
+   CSPでstyle属性は使えない。画面ごとの調整もこのファイルか css/ の別ファイルに書く。 */
+
+:root {
+  --brand: #1f5a43;        /* 掲示板の緑。/theme.css が運営者の色で上書きする */
+  --tag: #ffd23f;          /* 番号札の黄。写真番号と、開いているアルバムだけに使う */
+  --ink: #1c2321;
+  --muted: #56605c;
+  --line: #cdd3d0;
+  --mat: #f0f2f1;          /* 写真の台紙 */
+  --note: #fff3c4;
+  --error: #b3261e;
+  --page: 640px;           /* 読む・入力する画面の幅 */
+  --wide: 1160px;          /* 写真を並べる画面の幅 */
+  --gutter: 16px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; color-scheme: light; }
+body {
+  margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
+  background: #fff; color: var(--ink);
+  font: 16px/1.6 "BIZ UDPGothic", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+  overflow-wrap: anywhere; line-break: strict;
+}
+h1, h2, h3, p, ul, dl, dd, figure { margin: 0; }
+ul { padding: 0; list-style: none; }
+h1 { font-size: 24px; line-height: 1.3; }
+h2 { font-size: 20px; line-height: 1.4; }
+img { display: block; max-width: 100%; }
+a { color: var(--brand); text-underline-offset: 3px; }
+button, input, textarea, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 2px #fff; }
+main:focus { outline: none; }
+[hidden], [x-cloak] { display: none !important; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: -999px; z-index: 10; background: #fff; padding: 12px 16px; }
+.skip:focus { left: 8px; top: 8px; }
+
+/* 見出しの帯 */
+.band { background: var(--brand); color: #fff; }
+.band-inner { max-width: var(--page); margin: 0 auto; padding: 14px var(--gutter); }
+.band p { font-size: 14px; }
+.band a { color: #fff; }
+.band .back { display: inline-flex; align-items: center; min-height: 44px; margin-top: -8px; font-size: 15px; text-decoration: none; }
+.band .back::before { content: ""; width: 9px; height: 9px; margin: 0 8px 0 3px; border: solid currentColor; border-width: 0 0 2.5px 2.5px; transform: rotate(45deg); }
+.is-wide .band-inner { max-width: var(--wide); }
+
+/* 本文 */
+.page { width: 100%; max-width: var(--page); margin: 0 auto; padding: 20px var(--gutter) 32px; display: flex; flex-direction: column; gap: 24px; flex: 1; }
+.page-wide { width: 100%; max-width: var(--wide); margin: 0 auto; padding: 12px var(--gutter) 32px; flex: 1; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.muted { color: var(--muted); font-size: 15px; }
+.prose { white-space: pre-line; }
+
+/* 番号札 */
+.tag { display: inline-block; background: var(--tag); color: var(--ink); font-size: 17px; font-weight: 700; line-height: 1; padding: 6px 8px; border-radius: 2px; font-variant-numeric: tabular-nums; }
+.tag-large { font-size: 28px; }
+
+/* ボタン */
+.btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 48px; padding: 8px 20px; border: 2px solid var(--brand); border-radius: 6px; font-size: 16px; font-weight: 700; line-height: 1.4; text-align: center; text-decoration: none; cursor: pointer; }
+.btn-primary { min-height: 56px; background: var(--brand); color: #fff; font-size: 18px; }
+.btn-secondary { background: #fff; color: var(--brand); }
+.btn-small { width: auto; min-height: 44px; min-width: 84px; padding: 0 10px; font-size: 15px; }
+.btn:disabled, .btn[aria-disabled="true"] { background: var(--mat); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+.link-button { background: none; border: 0; padding: 0; min-height: 44px; color: var(--brand); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* お知らせとエラー。左線つきの囲みは使わず、地の色だけで示す */
+.notice { background: var(--note); padding: 12px 14px; font-size: 15px; }
+.notice strong { display: block; }
+.error { color: var(--error); font-weight: 700; font-size: 15px; }
+
+/* 入力 */
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-weight: 700; }
+.field input, .field textarea { width: 100%; min-height: 52px; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 6px; background: #fff; font-size: 17px; }
+.field [aria-invalid="true"] { border-color: var(--error); }
+.field-hint { color: var(--muted); font-size: 15px; }
+.input-code { min-height: 60px; font-size: 28px !important; letter-spacing: 2px; text-transform: uppercase; }
+
+/* 項目と値 */
+.facts { font-size: 15px; }
+.facts > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.facts dt { color: var(--muted); }
+.total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.total strong { font-size: 28px; line-height: 1.2; }
+
+/* 写真。切り抜かず全体を見せる（端に写った子が消えるのを防ぐ） */
+.mat { display: block; background: var(--mat); }
+.mat img { width: 100%; height: 100%; object-fit: contain; }
+.photo-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.photo-row .mat { width: 96px; height: 80px; flex-shrink: 0; }
+.photo-row-body { flex: 1; min-width: 0; }
+
+/* 画面の下に固定する帯 */
+.dock { position: sticky; bottom: 0; z-index: 2; background: #fff; border-top: 1px solid var(--line); padding: 10px var(--gutter) calc(12px + env(safe-area-inset-bottom)); }
+.dock-inner { max-width: var(--page); margin: 0 auto; display: flex; align-items: center; gap: 14px; }
+.is-wide .dock-inner { max-width: var(--wide); }
+.dock-count { flex-shrink: 0; min-width: 104px; line-height: 1.35; }
+.dock-count strong { display: block; font-size: 20px; }
+
+/* フッター */
+.site-footer { border-top: 1px solid var(--line); font-size: 14px; }
+.site-footer nav { max-width: var(--wide); margin: 0 auto; padding: 8px var(--gutter) 16px; display: flex; flex-wrap: wrap; gap: 0 18px; }
+.site-footer a { min-height: 44px; display: inline-flex; align-items: center; color: var(--muted); }
+
+.contact { display: flex; flex-direction: column; }
+.contact a { min-height: 44px; display: inline-flex; align-items: center; }
+details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
+details summary::-webkit-details-marker { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn { transition: background-color .12s, color .12s; }
+}
+@media print {
+  .site-footer, .dock, .skip, .no-print { display: none !important; }
+  .band { background: none; color: #000; }
+}

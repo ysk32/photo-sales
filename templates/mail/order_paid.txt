@@ -1,0 +1,11 @@
+{% load humanize %}{% autoescape off %}写真の準備ができました（注文番号 {{ order.number }}）
+
+{{ order.event.name }}の写真をご購入いただき、ありがとうございます。
+次のリンクから保存できます。
+
+{{ link }}
+
+注文番号: {{ order.number }}
+枚数: {{ items|length }}枚
+お支払い: {{ order.total|intcomma }}円（税込）
+{% endautoescape %}

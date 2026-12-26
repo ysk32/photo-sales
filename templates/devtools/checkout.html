@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% load humanize %}
+{% block title %}模擬の支払い画面{% endblock %}
+{% block band %}<h1>模擬の支払い画面</h1><p>開発用。実際の請求は起きません</p>{% endblock %}
+{% block main %}
+<dl class="facts">
+<div><dt>注文番号</dt><dd>{{ row.data.order_number }}</dd></div>
+<div><dt>金額</dt><dd>{{ row.data.amount_total|intcomma }}円</dd></div>
+<div><dt>状態</dt><dd>{{ row.data.status }}</dd></div>
+</dl>
+<form method="post" class="stack">{% csrf_token %}
+<button class="btn btn-primary" name="action" value="pay">支払いを成功させる</button>
+<button class="btn btn-secondary" name="action" value="wait">確認が遅れている状態にする</button>
+<button class="btn btn-secondary" name="action" value="expire">期限切れにする</button>
+<button class="btn btn-secondary" name="action" value="back">支払わずに戻る</button>
+</form>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}ページが見つかりません{% endblock %}
+{% block band %}<h1>ページが見つかりません</h1>{% endblock %}
+{% block main %}
+<p>写真やページが公開されていないか、アドレスが違います。</p>
+<p><a class="btn btn-secondary" href="{% url 'code_entry' %}">アクセスコードの入力へ</a></p>
+{% endblock %}

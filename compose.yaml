@@ -1,0 +1,11 @@
+# 開発用。鍵とパスワードは手元専用の固定値なので、公開環境では使わない。
+services:
+  db:
+    image: postgres:16
+    environment: {POSTGRES_USER: photosales, POSTGRES_PASSWORD: photosales, POSTGRES_DB: photosales}
+    ports: ["127.0.0.1:5432:5432"]
+  s3:
+    image: chrislusf/seaweedfs:4.59
+    command: server -dir=/data -s3 -s3.config=/etc/seaweedfs/s3.json
+    volumes: ["./s3.dev.json:/etc/seaweedfs/s3.json:ro"]
+    ports: ["127.0.0.1:8333:8333"]
