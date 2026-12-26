@@ -5,6 +5,7 @@
 
 from datetime import timedelta
 
+from django.contrib.sessions.models import Session
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
@@ -32,6 +33,8 @@ def purge_old_records(now=None):
         "audit_logs": AuditLog.objects.filter(created_at__lt=now - YEAR).delete()[0],
         "access_attempts": AccessAttempt.objects.filter(created_at__lt=now - ATTEMPT_AGE).delete()[0],
         "webhook_events": WebhookEvent.objects.filter(created_at__lt=now - WEBHOOK_DAYS).delete()[0],
+        # カートや注文を開く権限のほか、入力したメールアドレスが残ることがある
+        "sessions": Session.objects.filter(expire_date__lt=now).delete()[0],
     }
 
 

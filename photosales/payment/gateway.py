@@ -1,10 +1,13 @@
 """Stripeとの境界。業務側はここで定義した値だけを見る。"""
 
+from collections import Counter
 from dataclasses import dataclass
 
 import stripe
 from django.conf import settings
 from django.utils.module_loading import import_string
+
+MAX_LINES = 100  # Stripeの明細の上限
 
 
 @dataclass(frozen=True)
@@ -52,21 +55,28 @@ class StripeGateway:
                 "expires_at": int(expires_at.timestamp()),
                 "success_url": success_url,
                 "cancel_url": cancel_url,
-                "line_items": [
-                    {
-                        "quantity": item.quantity,
-                        "price_data": {
-                            "currency": "jpy",
-                            "unit_amount": item.unit_price,
-                            "product_data": {"name": f"{item.product_name}　写真 {item.tag}"},
-                        },
-                    }
-                    for item in order.items.all()
-                ],
+                "line_items": self._lines(list(order.items.all())),
             },
             options={"idempotency_key": str(payment.idempotency_key)},
         )
         return self._session(s)
+
+    @staticmethod
+    def _lines(items):
+        """支払い画面の明細。写真ごとに1行。上限を超える時は、商品と単価ごとに枚数でまとめる。"""
+        rows = [(f"{i.product_name}　写真 {i.tag}", i.unit_price, i.quantity) for i in items]
+        if len(rows) > MAX_LINES:
+            counts = Counter()
+            for i in items:
+                counts[i.product_name, i.unit_price] += i.quantity
+            rows = [(name, price, count) for (name, price), count in counts.items()]
+        return [
+            {
+                "quantity": quantity,
+                "price_data": {"currency": "jpy", "unit_amount": price, "product_data": {"name": name}},
+            }
+            for name, price, quantity in rows
+        ]
 
     def retrieve_session(self, session_id):
         return self._session(self.client.v1.checkout.sessions.retrieve(session_id))

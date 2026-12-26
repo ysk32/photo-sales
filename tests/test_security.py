@@ -30,7 +30,7 @@ from django.urls import reverse
 from photosales import workflows as w
 from photosales.access import services as access
 from photosales.access.models import AccessAttempt
-from photosales.accounts.mfa import SESSION_KEY
+from photosales.accounts.mfa import SESSION_KEY, TIME_KEY
 from photosales.catalog.models import DeletionRequest
 from photosales.core import sessions
 from photosales.ordering.models import EmailMessage, Order, OrderLink
@@ -73,7 +73,7 @@ def run_together(*jobs):
 # --- 設定 ---
 
 PRODUCTION = {
-    "PS_SECRET_KEY": "a", "PS_ACCESS_CODE_KEY": "b", "PS_MFA_KEY": "c", "PS_ALLOWED_HOSTS": "photo.example.com",
+    "PS_SECRET_KEY": "a" * 32, "PS_ACCESS_CODE_KEY": "b" * 32, "PS_MFA_KEY": "c" * 32, "PS_ALLOWED_HOSTS": "photo.example.com",
     "PS_SITE_URL": "https://photo.example.com", "PS_DB_PASSWORD": "d", "PS_S3_ENDPOINT": "https://s3.example.com",
     "PS_S3_ACCESS_KEY": "e", "PS_S3_SECRET_KEY": "f", "PS_STRIPE_API_KEY": "sk_test_x",
     "PS_STRIPE_WEBHOOK_SECRET": "whsec_x", "PS_SMTP_HOST": "smtp.example.com", "PS_FROM_EMAIL": "a@example.com",
@@ -156,7 +156,7 @@ def test_replacing_totp_ends_other_logins(operator):
     for c in (mine, other):
         c.force_login(operator)
         session = c.session
-        session[SESSION_KEY] = totp.pk
+        session[SESSION_KEY], session[TIME_KEY] = totp.pk, int(time.time())
         session.save()
         assert c.get(reverse("admin:index")).status_code == 200
     mine.post(reverse("mfa_reauthenticate"), {"code": totp_code(secret), "next": reverse("mfa_index")})

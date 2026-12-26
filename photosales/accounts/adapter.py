@@ -2,7 +2,7 @@ from allauth.account.adapter import DefaultAccountAdapter
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 
-from photosales.core.net import client_ip
+from photosales.core.net import rate_limit_ip
 
 
 class OperatorAdapter(DefaultAccountAdapter):
@@ -20,7 +20,7 @@ class OperatorAdapter(DefaultAccountAdapter):
 
     def get_client_ip(self, request):
         """試行の制限に使うIP。ほかの記録と同じく、信頼できるプロキシの分だけ見る。"""
-        ip = client_ip(request)
+        ip = rate_limit_ip(request)
         if not ip:
             raise PermissionDenied("接続元のIPを確認できません")
         return ip

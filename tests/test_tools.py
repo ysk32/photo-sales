@@ -3,6 +3,7 @@
 import json
 import re
 import threading
+import time
 from datetime import timedelta
 
 import pytest
@@ -14,7 +15,7 @@ from django.utils import timezone
 
 from photosales.access.models import AccessCode
 from photosales.access.services import find_code
-from photosales.accounts.mfa import SESSION_KEY
+from photosales.accounts.mfa import SESSION_KEY, TIME_KEY
 from photosales.backoffice.upload_views import START_LIMIT, natural_key
 from photosales.catalog.models import DeletionRequest, Photo
 from photosales.core import storage
@@ -28,7 +29,7 @@ def enter_mfa(client, user):
     totp, _ = Authenticator.objects.get_or_create(user=user, type="totp", defaults={"data": {"secret": "x"}})
     client.force_login(user)
     session = client.session
-    session[SESSION_KEY] = totp.pk
+    session[SESSION_KEY], session[TIME_KEY] = totp.pk, int(time.time())
     session.save()
     return client
 

@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
@@ -223,14 +224,23 @@ LOGGING = {
     },
 }
 
+
+def storage_origins(endpoint, bucket, style):
+    """署名URLの住所。path以外の形では、バケット名がホスト名の前に付く。"""
+    url = urlsplit(endpoint)
+    hosts = [url.netloc] if style == "path" else [url.netloc, f"{bucket}.{url.netloc}"]
+    return [f"{url.scheme}://{host}" for host in hosts]
+
+
+_STORAGE = storage_origins(S3_PUBLIC_ENDPOINT_URL, S3_OPTIONS["bucket_name"], S3_OPTIONS["addressing_style"])
 SECURE_CSP = {
     "default-src": [CSP.SELF],
     "script-src": [CSP.SELF],
     "style-src": [CSP.SELF],
     # 画像は /media/photos/… から署名URLへ転送するので、保存先も許す
-    "img-src": [CSP.SELF, "data:", "blob:", S3_PUBLIC_ENDPOINT_URL],
-    "connect-src": [CSP.SELF, S3_PUBLIC_ENDPOINT_URL],
-    "form-action": [CSP.SELF, S3_PUBLIC_ENDPOINT_URL, "https://checkout.stripe.com"],
+    "img-src": [CSP.SELF, "data:", "blob:", *_STORAGE],
+    "connect-src": [CSP.SELF, *_STORAGE],
+    "form-action": [CSP.SELF, *_STORAGE, "https://checkout.stripe.com"],
     "frame-ancestors": [CSP.NONE],
     "base-uri": [CSP.NONE],
     "object-src": [CSP.NONE],
@@ -256,3 +266,22 @@ if _missing:
     raise ImproperlyConfigured(
         f"本番に必要な環境変数がありません: {'、'.join(_missing)}。手元の開発なら PS_DEBUG=1 を付けてください。"
     )
+
+
+def _unsafe_values():
+    """値はあるが、本番で使うと危ないもの。鍵の値そのものは書かない。"""
+    keys = {"PS_SECRET_KEY": SECRET_KEY, "PS_ACCESS_CODE_KEY": ACCESS_CODE_KEYS[1].decode(), "PS_MFA_KEY": MFA_ENCRYPTION_KEY}
+    for name, value in keys.items():
+        if len(value) < 32:
+            yield f"{name} は32文字以上の乱数にしてください"
+    if len(set(keys.values())) < len(keys):
+        yield f"{'、'.join(keys)} は、それぞれ別の値にしてください"
+    if not SITE_URL.startswith("https://"):
+        yield "PS_SITE_URL は https:// から書いてください（注文リンクをメールで送るため）"
+    # 食い違うと、支払いを受けても写真を渡せない
+    if ("_live_" in STRIPE_API_KEY) != STRIPE_LIVEMODE:
+        yield "PS_STRIPE_API_KEY と PS_STRIPE_LIVEMODE が、本番用とテスト用で食い違っています"
+
+
+if not DEBUG and (_unsafe := list(_unsafe_values())):
+    raise ImproperlyConfigured(f"本番では使えない設定があります: {'。'.join(_unsafe)}")

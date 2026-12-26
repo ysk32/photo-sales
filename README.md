@@ -34,9 +34,9 @@ uv run python manage.py procrastinate worker   # 別のターミナルで。画�
 
 | 変数 | 内容 |
 | --- | --- |
-| `PS_SECRET_KEY` | Djangoの秘密の鍵。長い乱数 |
-| `PS_ACCESS_CODE_KEY` | アクセスコードを照合する鍵。変えると、発行済みのコードがすべて使えなくなる |
-| `PS_MFA_KEY` | 二要素認証の秘密の値を暗号化する鍵。変えると、全員が登録し直しになる |
+| `PS_SECRET_KEY` | Djangoの秘密の鍵。32文字以上の乱数 |
+| `PS_ACCESS_CODE_KEY` | アクセスコードを照合する鍵。変えると、発行済みのコードがすべて使えなくなる。32文字以上 |
+| `PS_MFA_KEY` | 二要素認証の秘密の値を暗号化する鍵。変えると、全員が登録し直しになる。32文字以上 |
 | `PS_ALLOWED_HOSTS` | 公開するホスト名。複数ならカンマで区切る |
 | `PS_SITE_URL` | メールと支払い後の戻り先に使うURL。`https://` から書く |
 | `PS_DB_PASSWORD` | PostgreSQLのパスワード |
@@ -48,7 +48,7 @@ uv run python manage.py procrastinate worker   # 別のターミナルで。画�
 
 | 変数 | 初期値 | 内容 |
 | --- | --- | --- |
-| `PS_STRIPE_LIVEMODE` | `0` | 本番のStripeでは必ず `1`。違うと、支払いがすべて要対応になる |
+| `PS_STRIPE_LIVEMODE` | `0` | 本番のStripeでは必ず `1`。`PS_STRIPE_API_KEY` の種類と食い違う時は、起動を止める |
 | `PS_TRUSTED_PROXY_COUNT` | `0` | 前段のプロキシの数。HTTPSをプロキシで終える時は必ず設定する |
 | `PS_DB` / `PS_DB_USER` / `PS_DB_HOST` / `PS_DB_PORT` | `photosales` / `photosales` / `127.0.0.1` / `5432` | DBの接続先 |
 | `PS_S3_BUCKET` / `PS_S3_REGION` / `PS_S3_ADDRESSING_STYLE` | `photosales` / `us-east-1` / `path` | バケット |
@@ -57,11 +57,13 @@ uv run python manage.py procrastinate worker   # 別のターミナルで。画�
 | `PS_STORAGE_LIMIT_GB` | `0` | 保存先の容量の上限（GB）。1日1回使用量を数え、80%と95%を超えた時に運営者へメールで知らせる。`0` なら使用量だけを管理画面に出し、知らせない |
 | `PS_CSRF_TRUSTED_ORIGINS` / `PS_SSL_REDIRECT` / `PS_STATIC_ROOT` | 空 / `1` / `staticfiles` | |
 
+短い鍵、使い回した鍵、`http://` の `PS_SITE_URL` でも、起動を止める。
+
 鍵は `python -c "import secrets; print(secrets.token_urlsafe(48))"` で1つずつ別に作り、DBのバックアップとは別の場所に控える。
 
 ## 本番で動かす
 
-1. 非公開のバケットを作り、サイトのURLからの `GET` と `PUT` をCORSで許す。
+1. 非公開のバケットを作り、サイトのURLからの `GET` と `PUT` をCORSで許す。**バージョニング（消したファイルの控えを残す機能）は無効にする。** 有効だと、削除依頼や保存期限で消した写真が、バケットの中に残り続ける。
 2. `migrate`、`createcachetable`、`collectstatic`、`createsuperuser` を実行する。
 3. `config.wsgi:application` をWSGIサーバー（gunicornなど。同梱していない）で動かし、`staticfiles` を `/static/` で配る。
 4. ワーカー（`manage.py procrastinate worker`）を常に動かす。止まると、画像処理、メール、支払いの照合、期限を過ぎた写真の削除がすべて止まる。
@@ -70,6 +72,10 @@ uv run python manage.py procrastinate worker   # 別のターミナルで。画�
 **ワーカーには日本語フォントが要る。** ないと、見本に焼き込む透かしの日本語が □ になる。Debian・Ubuntuなら `apt install fonts-noto-cjk`。
 
 **DBの接続は、トランザクション単位で使い回さない**（PgBouncerの `transaction` モードなど）。注文の順番を付けるロックと、ジョブの通知が効かなくなる。
+
+**WebサーバーのPythonのポートを、外から直接開けるようにしない。** 必ず前段のプロキシを通し、プロキシでは `X-Forwarded-Proto` を上書きする。直接開けると、`X-Forwarded-For` を書き換えて、コードやログインの試行の制限を逃れられる。
+
+**DBが別のサーバーにある時は、通信を暗号化する。** 環境変数 `PGSSLMODE=verify-full` と `PGSSLROOTCERT` をWebとワーカーの両方に設定する（PostgreSQLの標準の変数で、そのまま効く）。
 
 ### アクセスログの注意
 

@@ -172,6 +172,8 @@ def _close_previous(request, event):
         raise CheckoutUnavailable from exc
     if payment.status == "succeeded":
         raise AlreadyPaid(Order.objects.get(pk=order_id))
+    if payment.status == "open":  # Stripeが期限切れにするのを断った（支払いの処理中など）
+        raise CheckoutUnavailable
 
 
 # --- 支払いの確定（履行） ---

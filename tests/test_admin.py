@@ -1,6 +1,7 @@
 """運営者の画面（A01〜A04、A06、A07、A09〜A16）。"""
 
 import re
+import time
 from datetime import timedelta
 
 import pytest
@@ -21,7 +22,7 @@ from django.utils import timezone
 
 from photosales.access.models import AccessCode
 from photosales.access.services import find_code
-from photosales.accounts.mfa import SESSION_KEY
+from photosales.accounts.mfa import SESSION_KEY, TIME_KEY
 from photosales.accounts.models import User
 from photosales.backoffice import legal
 from photosales.backoffice.access import operator_required
@@ -59,7 +60,7 @@ def sign_in(client, user):
     totp = Authenticator.objects.filter(user=user, type="totp").first() or enroll(user)[1]
     client.force_login(user)
     session = client.session
-    session[SESSION_KEY] = totp.pk
+    session[SESSION_KEY], session[TIME_KEY] = totp.pk, int(time.time())
     session.save()
     return client
 
@@ -160,12 +161,12 @@ def test_operator_required(client, operator):
         return view(request)
 
     totp = enroll(operator)[1]
-    assert ask(operator, {SESSION_KEY: totp.pk}).content == b"ok"
+    assert ask(operator, {SESSION_KEY: totp.pk, TIME_KEY: time.time()}).content == b"ok"
     assert ask(operator, {}).status_code == 302
-    assert ask(operator, {SESSION_KEY: totp.pk + 1}).status_code == 302
+    assert ask(operator, {SESSION_KEY: totp.pk + 1, TIME_KEY: time.time()}).status_code == 302
     assert ask(operator, {}, headers={"accept": "application/json"}).status_code == 403
     other = User.objects.create_user("b@example.com", PASSWORD)
-    assert ask(other, {SESSION_KEY: totp.pk}).status_code == 302
+    assert ask(other, {SESSION_KEY: totp.pk, TIME_KEY: time.time()}).status_code == 302
 
 
 def test_login_attempts_are_limited(client, operator):

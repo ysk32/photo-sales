@@ -26,7 +26,7 @@ from photosales.access.models import AccessCode
 from photosales.catalog.models import DeletionRequest
 from photosales.core import storage
 from photosales.core.models import SiteSettings
-from photosales.core.net import client_ip
+from photosales.core.net import rate_limit_ip
 from photosales.ordering import cart as carts
 from photosales.ordering.links import purchased_photo_ids
 
@@ -88,7 +88,7 @@ def _enter_code(request, device):
     raw = request.POST.get("code", "")[:100]
     if not access.normalize(raw):
         return _code_page(request, error="empty")
-    ip = client_ip(request)
+    ip = rate_limit_ip(request)
     wait = access.attempt_wait_seconds(ip, device)
     if wait:
         response = _code_page(request, raw=raw, wait=wait, status=429)
