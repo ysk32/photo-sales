@@ -34,6 +34,8 @@ from photosales.ordering.models import Order
 from photosales.ordering.services import mask_email
 from photosales.payment.gateway import get_gateway
 
+from .orders import find_order, openable_orders
+
 logger = logging.getLogger(__name__)
 
 FORM_KEY = "confirm_forms"  # 最終確認の画面ごとの1回限りの番号
@@ -109,8 +111,11 @@ def cart(request, event_id):
         return redirect("code_entry")
     previous = _settled_previous(request, event)
     current = carts.load(request, event, prune=True)
+    # 買った写真を外し終えた後に「戻る」で来ると、空のカートだけになる。支払いが済んでいることを伝える
+    paid = openable_orders(request, event=event, limit=1) if not (previous or current.count) else []
     return render(request, "storefront/cart.html", {
         "event": event, "cart": current, "previous": previous, "choose_url": _choose_url(current),
+        "paid": paid[0] if paid else None,
         "purchased": links.purchased_photo_ids(request, event),
     })
 
@@ -222,6 +227,8 @@ def _claim_form(request, event, token):
 
     同時に2回届いても片方だけが進めるよう、番号ごとにDBで順番を付け、セッションを読み直して確かめる。
     """
+    if token not in request.session.get(FORM_KEY, {}):
+        return None  # この端末に渡していない番号（NUL文字などを含む）は、DBに渡さない
     with transaction.atomic():
         with connection.cursor() as c:
             c.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"confirm:{token}"])
@@ -368,7 +375,9 @@ def _confirm_post(request, event):
 
 def _unavailable(request, *, link=False):
     """見る権限のない注文。注文があるかどうかは知らせない。"""
-    return render(request, "storefront/order_unavailable.html", {"link": link}, status=404)
+    return render(request, "storefront/order_unavailable.html", {
+        "link": link, "orders": openable_orders(request),
+    }, status=404)
 
 
 @require_GET
@@ -408,7 +417,7 @@ def _received_only(order):
 @require_GET
 @private
 def checkout_return(request):
-    order = links.order_for_request(request, request.GET.get("order", ""))
+    order = find_order(request, request.GET.get("order", ""))
     if order is None:
         return _unavailable(request)
     if order.payment_status == "pending":
@@ -488,7 +497,7 @@ def _headline(order, items):
 @require_GET
 @private
 def order_detail(request, number):
-    order = links.order_for_request(request, number)
+    order = find_order(request, number)
     if order is None:
         return _unavailable(request)
     previous = _previous(request, order)
@@ -522,7 +531,7 @@ def _item(order, item_id):
 @require_GET
 @private
 def order_thumb(request, number, item_id):
-    order = links.order_for_request(request, number)
+    order = find_order(request, number)
     if order is None:
         raise Http404
     item = _item(order, item_id)
@@ -545,7 +554,7 @@ BLOCKED_STATUS = {delivery.EXPIRED: 410, delivery.PHOTO_DELETED: 410, delivery.N
 @require_POST
 @private
 def download(request, number, item_id):
-    order = links.order_for_request(request, number)
+    order = find_order(request, number)
     if order is None:
         return _unavailable(request)
     item = _item(order, item_id)
@@ -566,7 +575,7 @@ def download(request, number, item_id):
 @require_GET
 @private
 def receipt(request, number):
-    order = links.order_for_request(request, number)
+    order = find_order(request, number)
     if order is None:
         return _unavailable(request)
     if order.payment_status not in RECEIPT_STATUSES or not order.paid_at:

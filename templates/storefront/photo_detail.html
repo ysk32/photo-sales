@@ -11,13 +11,12 @@
 {% if next %}<a rel="next" href="{% url 'photo_detail' next.pk %}">次へ<span class="visually-hidden">（写真 {{ next.tag }}）</span></a>{% else %}<span>最後の写真</span>{% endif %}
 </nav>
 <div class="detail-title"><h1>写真番号 <span class="tag tag-large">{{ photo.tag }}</span></h1>{% if cart.product %}<p><strong>{{ cart.unit_price|intcomma }}円</strong> 税込</p>{% endif %}</div>
-{% if is_purchased %}<p class="purchased">購入済みです。購入時のメールにあるリンクから保存できます。</p>{% endif %}
+{% if is_purchased %}<p class="purchased">購入済みです。{% if order %}<a class="quiet" href="{% url 'order_detail' order.number %}">注文ページを開く</a>{% else %}購入時のメールにあるリンクから保存できます。{% endif %}</p>{% endif %}
 <p class="muted">{% if cart.product %}ダウンロード版です。購入した写真に「{{ site.watermark_text }}」の文字は入りません。{% else %}ただいま購入できません。{% endif %}</p>
-<p class="error select-error" id="select-error" role="alert"></p>
 <p><a class="quiet" href="{% url 'deletion_request' photo.pk %}">この写真の削除・非公開を依頼する</a></p>
 </div>
 {% endblock %}
-{% block dock %}<aside class="dock" aria-label="選んだ写真"><div class="dock-inner">
+{% block dock %}<aside class="dock" aria-label="選んだ写真">{% include "storefront/_select_error.html" %}<div class="dock-inner">
 <a class="dock-count" href="{% url 'cart' event.pk %}">カート<span id="dock-count" aria-live="polite" aria-atomic="true">{% include "storefront/_count.html" %}</span></a>
 {% if cart.product %}{% include "storefront/_toggle.html" with in_detail=True %}{% endif %}
 </div></aside>{% endblock %}

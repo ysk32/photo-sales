@@ -301,9 +301,10 @@ def test_issue_validates(op, shop):
 def test_draft_event_can_be_issued_with_a_warning(op, shop):
     event = shop.event(status="draft")
     album = shop.album(event)
-    assert "公開するまで" in op.get(reverse("code_issue"), {"event": event.pk}).content.decode()
+    page = op.get(reverse("code_issue"), {"event": event.pk}).content.decode()
+    assert "「販売を始める」まで" in page and reverse("admin:catalog_event_change", args=[event.pk]) in page
     _, page = issue(op, event, [album])
-    assert len(shown(page)) == 3 and "配る前に公開" in page.content.decode()
+    assert len(shown(page)) == 3 and "「販売を始める」を押してください" in page.content.decode()
 
 
 def test_ended_event_is_refused(op, shop):
@@ -338,3 +339,47 @@ def test_double_click_issues_once(shop, operator):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert sorted(codes) == [200, 409] and AccessCode.objects.count() == 2
+
+
+@pytest.mark.parametrize("text", ["2099/01/20", "2099年1月20日", "2099-01-20", "２０９９／１／２０"])
+def test_issue_accepts_japanese_dates(op, shop, text):
+    event = shop.event()
+    _, page = issue(op, event, [shop.album(event)], count=1, expires_on=text)
+    assert page.status_code == 200, text
+    assert timezone.localtime(AccessCode.objects.get().expires_at).strftime("%Y%m%d %H%M") == "20990120 2359"
+    assert "例: 2027/01/20" in op.get(reverse("code_issue"), {"event": event.pk}).content.decode()
+
+
+def test_printed_number_finds_the_code(op, shop):
+    event = shop.event()
+    _, page = issue(op, event, [shop.album(event)], count=3)
+    html = page.content.decode()
+    printed = [int(n) for n in re.findall(r'class="slip-number">管理番号 (\d+)<', html)]
+    by_code = [find_code(c)[0].pk for c in shown(page)]
+    assert printed == by_code
+    listing = reverse("admin:access_accesscode_changelist")
+    for q, count in ((printed[1], 1), (f"{printed[0]}-{printed[2]}", 3), (f"{printed[0]}〜{printed[1]}", 2),
+                     (f"{printed[0]}、{printed[2]}", 2), (max(printed) + 1, 0)):
+        assert op.get(listing, {"q": q}).context["cl"].result_count == count, q
+    assert f"管理番号: <strong>{printed[0]}-{printed[2]}</strong>" in html
+
+
+def test_publish_tells_the_next_step(op, shop):
+    event = shop.event(status="draft")
+    album = shop.album(event, photos=0)
+    photo = shop.photo(album, "hidden")
+    page = op.get(reverse("backoffice_upload"), {"album": album.pk}).content.decode()
+    assert "「販売を始める」まで" in page and "イベントを公開" not in page
+    after = op.post(reverse("backoffice_upload_publish"), {"album": album.pk, "photo": [photo.pk]}, follow=True)
+    html = after.content.decode()
+    assert "1枚を公開しました" in html and "で「販売を始める」を押すと" in html
+    assert f'href="{reverse("admin:catalog_event_change", args=[event.pk])}"' in html
+
+
+def test_event_without_albums_is_guided(op, shop):
+    event = shop.event("アルバムなしの会", status="draft")
+    fix = f'{reverse("admin:catalog_event_change", args=[event.pk])}#albums-group'
+    for url in (reverse("backoffice_upload"), f'{reverse("code_issue")}?event={event.pk}'):
+        html = op.get(url).content.decode()
+        assert fix in html and "アルバムを追加する" in html, url
+    assert "アルバムなしの会" in op.get(reverse("backoffice_upload")).content.decode()

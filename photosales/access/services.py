@@ -5,6 +5,7 @@ import hmac
 import math
 import secrets
 import unicodedata
+from contextvars import ContextVar
 from datetime import timedelta
 
 from django.conf import settings
@@ -13,6 +14,7 @@ from django.db.models import Max, Q
 from django.utils import timezone
 
 from photosales.catalog.models import Album, Event, Photo
+from photosales.core.locks import advisory_lock
 
 from .models import AccessAttempt, AccessCode, AccessCodeAlbum
 
@@ -108,17 +110,45 @@ def _wait(rows, limit):
     return max(0, math.ceil((last + timedelta(seconds=delay) - timezone.now()).total_seconds()))
 
 
-def attempt_wait_seconds(ip, device):
-    """次に試せるまでの秒数。0ならすぐ試せる。"""
+@transaction.atomic
+def start_attempt(ip, device):
+    """試行を1回分確保し、(待つ秒数, 試行の行) を返す。待つ必要がある時は確保せず、行はNone。
+
+    確かめることと数えることを1つにまとめ、同時に送っても制限を超えられないようにする。
+    行は「失敗」で作っておき、結果が分かったら finish_attempt で直す。
+    """
+    advisory_lock("access_attempt")
+    hashes = {"ip_hmac": _hmac(f"ip:{ip}"), "device_hmac": _hmac(f"device:{device}")}
     rows = AccessAttempt.objects
-    return max(
-        _wait(rows.filter(device_hmac=_hmac(f"device:{device}")), DEVICE_LIMIT),
-        _wait(rows.filter(ip_hmac=_hmac(f"ip:{ip}")), IP_LIMIT),
+    wait = max(
+        _wait(rows.filter(device_hmac=hashes["device_hmac"]), DEVICE_LIMIT),
+        _wait(rows.filter(ip_hmac=hashes["ip_hmac"]), IP_LIMIT),
         _wait(rows.all(), GLOBAL_LIMIT),
     )
+    return wait, None if wait else rows.create(**hashes, succeeded=False)
+
+
+def finish_attempt(attempt, succeeded):
+    AccessAttempt.objects.filter(pk=attempt.pk).update(succeeded=succeeded)
+
+
+# この要求で確保した試行 (IP, 端末, 行)
+_started = ContextVar("started_attempt", default=None)
+
+
+def attempt_wait_seconds(ip, device):
+    """次に試せるまでの秒数。0なら試行を1回分確保してあるので、続けて record_attempt を呼ぶ。"""
+    wait, attempt = start_attempt(ip, device)
+    _started.set((ip, device, attempt) if attempt else None)
+    return wait
 
 
 def record_attempt(ip, device, succeeded):
+    """attempt_wait_seconds で確保した試行に、結果を書く。確保していなければ、新しく数える。"""
+    started = _started.get()
+    _started.set(None)
+    if started and started[:2] == (ip, device):
+        return finish_attempt(started[2], succeeded)
     AccessAttempt.objects.create(
         ip_hmac=_hmac(f"ip:{ip}"), device_hmac=_hmac(f"device:{device}"), succeeded=succeeded
     )

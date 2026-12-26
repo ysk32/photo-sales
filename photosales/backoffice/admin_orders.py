@@ -6,12 +6,14 @@ from django.utils import timezone
 
 from photosales import workflows
 from photosales.core.models import SiteSettings
+from photosales.delivery.models import DownloadGrant
 from photosales.delivery.services import grant_state
 from photosales.ordering.models import Order
 from photosales.payment.gateway import get_gateway
 
 from .admin_catalog import photo_image
-from .operations import OperationForm, OperatorAdmin, link, operation, record
+from .filters import ChoiceFilter, RelatedFilter
+from .operations import NothingChanged, OperationForm, OperatorAdmin, link, operation, record
 
 PAID = ("paid", "refund_pending")
 # 要対応の理由ごとに、次にすること
@@ -50,7 +52,10 @@ class ResendForm(OperationForm):
 
 
 class ExtendForm(OperationForm):
-    days = forms.IntegerField(label="今日から何日後まで延ばすか", min_value=1, max_value=365, required=False)
+    days = forms.IntegerField(
+        label="今日から何日後まで、ダウンロードできるようにするか", min_value=1, max_value=365, required=False,
+        help_text="今の期限に足すのではなく、今日から数えます。例: 30なら、今日から30日後まで。空なら期限は変えません。",
+    )
     reset_count = forms.BooleanField(label="使った回数を0に戻す", required=False)
 
     def __init__(self, *args, **kwargs):
@@ -68,16 +73,37 @@ def _has_grants(order):
     return order.fulfillment_status in ("fulfilled", "suspended")
 
 
-class AttentionFilter(admin.SimpleListFilter):
+def _grants(order):
+    """{ID: (期限, 使った回数)}"""
+    rows = DownloadGrant.objects.filter(order_item__order=order, revoked_at=None)
+    return {pk: (end, used) for pk, end, used in rows.values_list("pk", "expires_at", "used_count")}
+
+
+def deadline_text(order):
+    """今の期限。写真ごとに違う時は、早い方と遅い方を出す。"""
+    ends = sorted({timezone.localtime(end) for end, _ in _grants(order).values()})
+    if not ends:
+        return "ダウンロードできる写真がありません"
+    today = timezone.localdate()
+
+    def text(end):
+        days = (end.date() - today).days
+        when = f"今日から{days}日後" if days > 0 else "今日" if days == 0 else "期限切れ"
+        return f"{end:%Y/%m/%d %H:%M}、{when}"
+
+    return text(ends[0]) if len(ends) == 1 else f"早い写真は{text(ends[0])}／遅い写真は{text(ends[-1])}"
+
+
+class AttentionFilter(ChoiceFilter):
     title, parameter_name = "要対応", "attention"
 
     def lookups(self, request, model_admin):
         return [("any", "すべての要対応"), *Order.ATTENTION]
 
-    def queryset(self, request, queryset):
-        if self.value() == "any":
+    def rows(self, queryset, value):
+        if value == "any":
             return queryset.exclude(attention_reason=None)
-        return queryset.filter(attention_reason=self.value()) if self.value() else queryset
+        return queryset.filter(attention_reason=value)
 
 
 @admin.register(Order)
@@ -87,7 +113,7 @@ class OrderAdmin(OperatorAdmin):
         "number", "ordered", "attention_reason", "payment_status", "fulfillment_status", "amount", "buyer_email", "event",
     ]
     list_filter = [
-        AttentionFilter, "payment_status", "fulfillment_status", ("event", admin.RelatedOnlyFieldListFilter),
+        AttentionFilter, "payment_status", "fulfillment_status", ("event", RelatedFilter),
         "created_at",
     ]
     list_select_related = ["event"]
@@ -155,12 +181,31 @@ class OrderAdmin(OperatorAdmin):
         return "宛先を直して、新しいリンクを送ります。" if new else "新しいリンクを送ります。"
 
     @operation("期限と回数を延ばす", form=ExtendForm, when=_has_grants, confirm=lambda o: [
+        f"今の期限: {deadline_text(o)}",
         "この注文の写真すべてに反映します。今の期限の方が後なら、期限は変わりません。",
     ])
     def extend(self, request, order, data):
+        before = _grants(order)
         workflows.extend_grants(order, days=data["days"], reset_count=data["reset_count"])
-        record(request, "order_downloads_extended", order, days=data["days"], reset_count=data["reset_count"])
-        return "ダウンロードの期限と回数を変えました。"
+        after = _grants(order)
+        longer = any(after[k][0] != before[k][0] for k in after)
+        reset = any(after[k][1] != before[k][1] for k in after)
+        done = []
+        if data["days"]:
+            done.append(
+                f"期限を今日から{data['days']}日後まで延ばしました（{deadline_text(order)}）" if longer
+                else f"今の期限（{deadline_text(order)}）の方が後か同じなので、期限は変えていません"
+            )
+        if data["reset_count"]:
+            done.append("使った回数を0に戻しました" if reset else "使った回数は、もともと0回でした")
+        text = "。".join(done) + "。"
+        if not longer and not reset:
+            raise NothingChanged(text)
+        record(
+            request, "order_downloads_extended", order,
+            **({"days": data["days"]} if longer else {}), **({"reset_count": True} if reset else {}),
+        )
+        return text
 
     @operation("ダウンロードを止める", danger=True, when=lambda o: _has_grants(o) and not o.manual_hold, confirm=lambda o: [
         "購入者は、再開するまでダウンロードできません。返金はされません。",

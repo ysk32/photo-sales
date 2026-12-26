@@ -16,11 +16,15 @@
 .receipt caption { text-align: left; font-weight: 700; padding-bottom: 4px; }
 .receipt th, .receipt td { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; }
 .receipt th:first-child, .receipt td:first-child { text-align: left; }
+/* 金額と見出しは、途中で折り返さない */
+.receipt th, .receipt td:not(:first-child) { white-space: nowrap; }
 .receipt th { color: var(--muted); }
 .receipt-tags { font-size: 13px; color: var(--muted); }
 .receipt-tax { align-self: flex-end; width: min(100%, 280px); }
 .receipt-tax div { display: flex; justify-content: space-between; gap: 12px; }
 .receipt address { align-self: flex-end; display: flex; flex-direction: column; font-style: normal; text-align: right; }
+
+@media (max-width: 374px) { .receipt { padding: 20px 12px; } .receipt table { font-size: 14px; } }
 
 @page { size: A4 portrait; margin: 16mm; }
 @media print {

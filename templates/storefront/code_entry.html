@@ -6,6 +6,7 @@
 <div class="entry-main">
 <h1>写真を見る</h1>
 {% if lost %}<p class="notice" role="status"><strong>使っていたコードは使えなくなりました</strong>販売が終わったか、コードが新しくなった可能性があります。もう一度コードを入力してください。</p>
+{% elif partly_lost %}<p class="notice" role="status"><strong>一部のコードが使えなくなりました</strong>{% if resume %}ほかのコードの写真は、下のボタンから続けて見られます。{% endif %}新しいコードがあれば入力してください。</p>
 {% elif need %}<p class="notice" role="status">写真を見るには、アクセスコードを入力してください。</p>{% endif %}
 {% if resume %}<section class="stack resume" aria-label="続きから見る">
 {% for r in resume %}<a class="btn btn-secondary" href="{{ r.url }}"><span>{{ r.event.name }}の続きを見る{% if r.count %}<small>{{ r.count|intcomma }}枚を選んでいます</small>{% endif %}</span></a>{% endfor %}

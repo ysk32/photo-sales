@@ -1,12 +1,14 @@
-{% autoescape off %}対応が必要な注文があります（{{ attention_count }}件）
+{% autoescape off %}対応が必要なことがあります（{{ total }}件）
 
-{{ now|date:"Y年n月j日 H:i" }}の時点で、対応が必要な注文は{{ attention_count }}件です。
+{{ now|date:"Y年n月j日 H:i" }}の時点で、対応待ちは次のとおりです。
 {% for label, count in attention %}
-- {{ label }}: {{ count }}件{% endfor %}
+- 注文: {{ label }}: {{ count }}件{% endfor %}{% if deletion_requests %}
+- 写真の削除・非公開の依頼: {{ deletion_requests }}件{% endif %}{% if not total %}
+- 今はありません（すでに対応済みです）{% endif %}
 
 次の管理画面で内容を確認してください。
 
 {{ site_url }}/admin/
 
-このメールには、購入者の情報を書いていません。
+このメールには、購入者や依頼した方の情報を書いていません。
 {% endautoescape %}

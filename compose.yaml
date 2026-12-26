@@ -6,6 +6,6 @@ services:
     ports: ["127.0.0.1:5432:5432"]
   s3:
     image: chrislusf/seaweedfs:4.59
-    command: server -dir=/data -s3 -s3.config=/etc/seaweedfs/s3.json
+    command: server -dir=/data -volume.max=100 -master.volumeSizeLimitMB=1024 -s3 -s3.config=/etc/seaweedfs/s3.json
     volumes: ["./s3.dev.json:/etc/seaweedfs/s3.json:ro"]
     ports: ["127.0.0.1:8333:8333"]

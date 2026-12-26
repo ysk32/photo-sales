@@ -19,6 +19,8 @@ from photosales.catalog.models import Album, Event
 from photosales.core import audit
 
 from .access import operator_required
+from .admin_codes import number_ranges
+from .dates import DATE_HINT, DateField
 
 MAX_CODES = 200
 PER_SHEET = 8  # A4に2列×4段
@@ -43,9 +45,9 @@ class IssueForm(forms.Form):
         label="用途の名前", max_length=100, required=False,
         help_text="一覧で見分けるための名前です。紙には印刷しません。「A組配布分」など。個人名は入れないでください。",
     )
-    expires_on = forms.DateField(
+    expires_on = DateField(
         label="コードの期限（任意）", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
-        help_text="この日の終わりまで使えます。空なら販売終了まで。",
+        help_text=f"この日の終わりまで使えます。空なら販売終了まで。{DATE_HINT}",
     )
 
     def __init__(self, event, *args, **kwargs):
@@ -92,11 +94,11 @@ def _album_names(albums):
 
 
 @sensitive_variables()
-def _slip(plain):
+def _slip(row, plain):
     qr = segno.make(f"{settings.SITE_URL}/#{plain}", error="m", micro=False)
     # 大きさはCSSで決める。style属性はCSPで動かないので付けない
     svg = qr.svg_inline(omitsize=True, border=4, dark="#000", light="#fff")
-    return {"code": format_code(plain), "qr": mark_safe(svg)}  # segnoが作った図形だけ
+    return {"number": row.pk, "code": format_code(plain), "qr": mark_safe(svg)}  # segnoが作った図形だけ
 
 
 @operator_required
@@ -140,10 +142,11 @@ def issue(request):
             )
     if not first:
         return render(request, "backoffice/code_already.html", context, status=409)
-    slips = [_slip(plain) for _, plain in issued]
+    slips = [_slip(row, plain) for row, plain in issued]
     ends = event.sales_end_at
     context |= {
         "title": "配布用紙の印刷", "label": data["label"], "count": len(slips),
+        "numbers": number_ranges(row.pk for row, _ in issued),
         "sheets": [slips[i:i + PER_SHEET] for i in range(0, len(slips), PER_SHEET)],
         "album_names": _album_names(albums), "address": settings.SITE_URL.split("://")[-1],
         # コードの期限が先に来る時は、そちらを紙に書く

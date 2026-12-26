@@ -8,6 +8,7 @@ from functools import wraps
 
 from django import forms
 from django.conf import settings
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count
@@ -19,29 +20,47 @@ from django.utils import timezone
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
+from photosales import workflows
 from photosales.access import services as access
-from photosales.catalog.models import DeletionRequest, Photo
+from photosales.access.models import AccessCode
+from photosales.catalog.models import DeletionRequest
 from photosales.core import storage
 from photosales.core.models import SiteSettings
 from photosales.core.net import client_ip
 from photosales.ordering import cart as carts
 from photosales.ordering.links import purchased_photo_ids
 
+from .orders import openable_orders
+
 PAGE_SIZE = 60
 DEVICE_COOKIE = "device"
 REQUESTS_KEY = "deletion_requests"  # この端末で依頼した写真 {写真ID: 連絡先を書いたか}
+REQUEST_LIMIT, REQUEST_WINDOW = 3, timedelta(hours=24)  # 同じコードから同じ写真への、未対応の依頼の上限
 MEDIA_KEYS = {"thumb": "thumb_key", "preview": "preview_key"}
 
 private = cache_control(private=True, no_store=True)
 
 
+def _some_codes_died(request):
+    """持っているコードの中に、使えなくなったものがあるか。"""
+    return len(request.session.get(access.SESSION_KEY, [])) > len(access.get_scope(request).codes)
+
+
 def needs_code(view):
-    """有効なコードがなければB01へ戻す。理由はB01が示す。"""
+    """有効なコードがなければB01へ戻す。理由はB01が示す。
+
+    コードの一部だけが使えなくなった時も、見つからない写真やアルバムからはB01へ戻す。
+    範囲外の写真があるかどうかを知らせないよう、404になるものはすべて同じに扱う。
+    """
 
     @wraps(view)
     def inner(request, **kwargs):
         if access.get_scope(request):
-            return view(request, **kwargs)
+            try:
+                return view(request, **kwargs)
+            except Http404:
+                if not _some_codes_died(request):
+                    raise
         url = reverse("code_entry", query={"need": "code"})
         if request.headers.get("HX-Request"):
             return HttpResponse(headers={"HX-Redirect": url})
@@ -80,6 +99,7 @@ def _enter_code(request, device):
     if closed_event:
         return render(request, "storefront/sale_closed.html", {
             "event": closed_event, "ended_on_schedule": closed_event.sales_end_at <= timezone.now(),
+            "orders": openable_orders(request),
         })
     if code is None:
         return _code_page(request, raw=raw, error="wrong")
@@ -99,14 +119,15 @@ def _event_url(request, event):
 
 def _code_page(request, *, raw="", error=None, wait=0, status=200):
     scope = access.get_scope(request)
-    lost = not scope and access.had_codes(request)
-    if lost:
+    died = _some_codes_died(request)
+    if died:
         access.forget_dead_codes(request)
     resume = [
         {"event": e, "url": _event_url(request, e), "count": carts.load(request, e).count} for e in scope.events
     ]
     return render(request, "storefront/code_entry.html", {
-        "raw": raw, "error": error, "wait": wait, "resume": resume, "lost": lost,
+        "raw": raw, "error": error, "wait": wait, "resume": resume,
+        "lost": died and not scope, "partly_lost": died and bool(scope), "orders": openable_orders(request),
         "need": not scope and request.GET.get("need") == "code",
     }, status=status)
 
@@ -184,12 +205,14 @@ def photo_detail(request, photo_id):
     siblings = photos.filter(album=photo.album_id)
     before = siblings.filter(number__lt=photo.number)
     photo.is_selected = str(photo.pk) in carts.selected_ids(request, photo.event)
+    orders = openable_orders(request, photo=photo, limit=1)
     return render(request, "storefront/photo_detail.html", {
         "photo": photo, "event": photo.event, "position": before.count() + 1, "total": siblings.count(),
         "previous": before.order_by("-number").first(),
         "next": siblings.filter(number__gt=photo.number).order_by("number").first(),
         "list_url": _list_url(photos, photo), "cart": carts.load(request, photo.event),
         "is_purchased": str(photo.pk) in purchased_photo_ids(request, photo.event),
+        "order": orders[0] if orders else None,
     })
 
 
@@ -233,26 +256,41 @@ def deletion_request(request, photo_id):
         if str(photo.pk) in sent:
             return redirect("deletion_request", photo_id=photo.pk)
         if form.is_valid():
-            _receive_request(photo, **form.cleaned_data)
+            if not _receive_request(access.get_scope(request).code_for(photo), photo, **form.cleaned_data):
+                return _request_page(request, photo, form, limited=True)
             request.session[REQUESTS_KEY] = {**sent, str(photo.pk): bool(form.cleaned_data["contact"])}
             return redirect("deletion_request", photo_id=photo.pk)
+    return _request_page(request, photo, form)
+
+
+def _request_page(request, photo, form, *, limited=False):
+    sent = request.session.get(REQUESTS_KEY, {})
     return render(request, "storefront/deletion_request.html", {
-        "photo": photo, "event": photo.event, "form": form,
+        "photo": photo, "event": photo.event, "form": form, "limited": limited,
         "sent": str(photo.pk) in sent, "has_contact": sent.get(str(photo.pk)),
         "list_url": _list_url(access.get_scope(request).photos(), photo),
-    })
+    }, status=429 if limited else 200)
 
 
 @transaction.atomic
-def _receive_request(photo, *, reason, contact):
-    """同時に届いた同じ内容の依頼は、1件にまとめる。"""
-    Photo.objects.select_for_update().get(pk=photo.pk)
-    same = DeletionRequest.objects.filter(
-        photo=photo, reason=reason, contact=contact or None, status="received",
-        created_at__gt=timezone.now() - timedelta(minutes=10),
-    )
-    if not same.exists():
-        DeletionRequest.objects.create(photo=photo, reason=reason, contact=contact or None)
+def _receive_request(code, photo, *, reason, contact):
+    """依頼を受け付ける。同じコードから同じ写真への未対応の依頼が多すぎる時だけ、受け付けずFalseを返す。
+
+    Cookieを捨てても効くよう、どのコードから来た依頼かをキャッシュに控える。写真ごとに控えると
+    件数が増えてキャッシュからほかの制限を追い出すため、コードごとに1つにまとめる。
+    """
+    # 同じコードからの依頼を1件ずつ進める。注文がコードを参照する時のロックとはぶつからない
+    AccessCode.objects.select_for_update(no_key=True).get(pk=code.pk)
+    key = f"deletion-requests:{code.pk}"
+    now = timezone.now()
+    recent = DeletionRequest.objects.filter(pk__in=cache.get(key, []), created_at__gt=now - REQUEST_WINDOW)
+    waiting = recent.filter(photo=photo, status="received")
+    if waiting.count() >= REQUEST_LIMIT:
+        # 二重に押した2回目は、すでに受け付けた依頼と同じ扱いにする
+        return waiting.filter(reason=reason, contact=contact or None).exists()
+    row = workflows.receive_deletion_request(photo, reason=reason, contact=contact or None)
+    cache.set(key, list({*recent.values_list("pk", flat=True), row.pk}), REQUEST_WINDOW.total_seconds())
+    return True
 
 
 # --- 画像 ---

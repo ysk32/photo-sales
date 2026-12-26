@@ -2,5 +2,5 @@
 {% if previous %}<div class="notice stack" role="status">
 <p><strong>前の注文の支払いが済んでいたため、その注文を表示しています。</strong>
 {% if cart_count %}カートに残っている{{ cart_count }}枚は、まだ注文していません。{% else %}今回の操作では、新しい注文も請求もありません。{% endif %}</p>
-{% if can_buy %}<a class="btn btn-secondary" href="{% url 'cart' order.event_id %}">カートへ戻る</a>{% endif %}
+{% if can_buy and cart_count %}<a class="btn btn-secondary" href="{% url 'cart' order.event_id %}">カートへ戻る</a>{% endif %}
 </div>{% endif %}

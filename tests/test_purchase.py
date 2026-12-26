@@ -254,6 +254,29 @@ def test_paid_photos_are_not_ordered_twice_by_accident(buyer, album):
     assert buyer.post(confirm_url(album), form_of(buyer, album)).url.startswith("/dev/checkout/")
 
 
+def test_back_to_cart_after_payment_shows_order(client, album, shop):
+    """支払いの後に「戻る」か別タブで来た時。写真はもうカートから外れている。"""
+    order = shop.order(client, album)
+    client.get(return_url(order))
+    assert in_cart(client, album) == []
+    for url in (cart_url(album), confirm_url(album)):
+        page = body(client.get(url, follow=True))
+        assert "お支払いは済んでいます" in page and order_url(order) in page
+    choose(client, album, 3)
+    assert "お支払いは済んでいます" not in body(client.get(cart_url(album)))
+
+
+def test_empty_cart_does_not_claim_payment(client, album, shop):
+    shop.order(client, album, paid=False)
+    choose(client, album, 0)
+    shop.order(client, shop.album(shop.event("音楽会")))  # ほかのイベントの注文
+    link_order = shop.order(Client(), album)
+    client.get(reverse("open_order_link", args=[create_link(link_order)]))
+    assert "お支払いは済んでいます" in body(client.get(cart_url(album)))
+    revoke_links(link_order)
+    assert "お支払いは済んでいます" not in body(client.get(cart_url(album)))
+
+
 # --- B08 ---
 
 def test_return_waits_then_moves_to_order(buyer, album):
@@ -280,6 +303,17 @@ def test_long_wait_shows_contact(buyer, album, shop):
     late = body(buyer.get(return_url(order) + "&poll=1"))
     assert order.number in late and "contact@example.com" in late and "every 30s" in late
     assert buyer.get(return_url(order) + "&poll=late").status_code == 204
+
+
+def test_waiting_page_says_each_thing_once(buyer, album, shop):
+    order = shop.order(buyer, album, paid=False)
+    page = body(buyer.get(return_url(order)))
+    assert page.count("もう一度支払") == 1 and page.count("10分たっても") == 1
+    session = buyer.session
+    session["checking_since"] = {str(order.pk): session["checking_since"][str(order.pk)] - 601}
+    session.save()
+    page = body(buyer.get(return_url(order)))
+    assert page.count("もう一度支払") == 1 and "10分たっても" not in page and page.count("mailto:") == 1
 
 
 def test_network_failure_is_shown_as_checking(client, album, shop, monkeypatch):
@@ -357,6 +391,25 @@ def test_item_of_another_order_is_404(client, album, shop):
     assert client.get(order_url(mine, "order_thumb", item.pk)).status_code == 404
 
 
+@pytest.mark.parametrize("number", ["%00", "20260101-AAAA%00A", "x", "20260101-aaaaaa", "%F0%9F%93%B7"])
+def test_malformed_order_number_is_404(client, site, number):
+    for path in (f"/orders/{number}/", f"/orders/{number}/receipt/", f"/orders/{number}/items/1/thumb",
+                 f"/checkout/return/?order={number}", f"/checkout/return/?poll=1&order={number}"):
+        assert client.get(path).status_code == 404, path
+    assert client.post(f"/orders/{number}/items/1/download").status_code == 404
+    assert client.get("/o/%00").status_code == 404
+
+
+def test_nul_in_confirm_form(buyer, album):
+    for over in ({"form_token": "\0"}, {"email": "a\0@example.com", "email2": "a\0@example.com"},
+                 {"shown_total": "\0"}, {"email_choice": "\0"}):
+        if "email_choice" in over:
+            over |= {"email": "a@gmial.com", "email2": "a@gmial.com"}
+        assert buyer.post(confirm_url(album), form_of(buyer, album, **over)).url == confirm_url(album)
+        assert buyer.get(confirm_url(album)).status_code == 200
+    assert not Order.objects.exists()
+
+
 # --- B09とダウンロード ---
 
 def test_order_page(client, album, shop):
@@ -367,6 +420,20 @@ def test_order_page(client, album, shop):
     assert order_url(order, "receipt") in page and "iPhone" in page
     for word in ("履行", "Checkout", "grant", "Grant"):
         assert word not in page
+
+
+def test_order_page_has_room_for_save_notice(client, album, shop):
+    page = body(client.get(order_url(shop.order(client, album))))
+    assert page.count("data-saved hidden>保存を<wbr>始めました") == 2
+
+
+def test_previous_order_offers_cart_only_when_it_has_photos(client, album, shop):
+    order = shop.order(client, album)
+    choose(client, album, 0)
+    page = body(client.get(order_url(order) + "?previous=1"))
+    assert "前の注文の支払いが済んでいた" in page and "カートへ戻る" not in page
+    choose(client, album, 1)
+    assert "カートへ戻る" in body(client.get(order_url(order) + "?previous=1"))
 
 
 def test_download(client, album, shop):

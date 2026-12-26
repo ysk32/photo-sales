@@ -17,7 +17,6 @@
 <button class="btn btn-secondary btn-small">探す</button>
 </form></div>
 {% if searched %}<p class="error" id="number-error">写真「{{ searched }}」は、開けるアルバムの中に見つかりませんでした。番号を確かめてください。</p>{% endif %}
-<p class="error select-error" id="select-error" role="alert"></p>
 {% if page.paginator.count %}
 <ul class="photo-grid">{% for photo in page %}
 <li id="photo-{{ photo.tag }}">

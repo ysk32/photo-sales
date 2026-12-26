@@ -13,6 +13,7 @@
 @media (min-width: 900px) {
   .is-entry .page { max-width: 960px; display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 64px; align-items: start; padding-top: 36px; }
   .is-entry .lost-link { border-top: 0; padding-top: 8px; }
+  .is-entry .site-footer nav { max-width: 960px; }
 }
 
 /* B02 */
@@ -32,9 +33,12 @@
 .number-search input { width: 84px; min-height: 44px; padding: 0 10px; border: 2px solid var(--ink); border-radius: 6px; font-size: 16px; font-variant-numeric: tabular-nums; }
 .number-search input[aria-invalid] { border-color: var(--error); }
 .number-search .btn { min-width: 60px; }
-#number-error, .select-error:not(:empty) { padding-bottom: 12px; }
+#number-error { padding-bottom: 12px; }
+.select-error { max-width: calc(var(--page) - var(--gutter) * 2); margin: 0 auto; }
+.is-wide .select-error { max-width: calc(var(--wide) - var(--gutter) * 2); }
+.select-error:not(:empty) { padding-bottom: 8px; }
 .photo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
-.photo-grid li { scroll-margin: 16px 0 100px; }
+.photo-grid :is(li, a, button) { scroll-margin: 16px 0 100px; }
 .photo-grid li:target { outline: 3px solid var(--ink); outline-offset: 4px; }
 .photo-grid .mat { aspect-ratio: 1; }
 .photo-tools { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; }
@@ -75,7 +79,6 @@
 a.dock-count { color: var(--ink); min-height: 44px; font-size: 15px; }
 a.dock-count strong { display: inline; margin-left: 5px; }
 a.dock-count #dock-count > span { display: block; }
-.detail-side .select-error:empty { margin-top: -12px; }
 @media (min-width: 900px) {
   .detail { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; padding: 0 var(--gutter) 24px; }
   .stage { height: calc(100vh - 160px); min-height: 380px; }
@@ -92,3 +95,4 @@ a.dock-count #dock-count > span { display: block; }
 /* 幅の狭い画面でも、番号札を折り返さない */
 .photo-tools .tag, .tag-large { white-space: nowrap; }
 @media (max-width: 374px) { .photo-tools .btn-small { min-width: 64px; padding: 0 5px; } }
+@media (max-width: 374px) { .dock .btn { padding-inline: 8px; word-break: keep-all; } }

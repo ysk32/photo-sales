@@ -3,14 +3,18 @@
 ロックの順は「注文 → 写真」。Stripeと通信している間はDBのロックを持たない。
 """
 
+import logging
 from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from photosales.access.services import get_scope
 from photosales.catalog.models import DeletionRequest, Event, Photo
+from photosales.core import audit, storage
+from photosales.core.locks import held_lock
 from photosales.core.models import SiteSettings
 from photosales.core.transitions import move
 from photosales.delivery.models import DownloadGrant
@@ -18,9 +22,16 @@ from photosales.delivery.services import create_grants
 from photosales.ordering import cart as carts
 from photosales.ordering import links
 from photosales.ordering.models import Order, OrderItem
-from photosales.ordering.services import new_order_number, queue_email
+from photosales.ordering.services import (
+    new_order_number,
+    queue_email,
+    queue_operator_alert,
+    stop_unsent_emails,
+)
 from photosales.payment.gateway import get_gateway
 from photosales.payment.models import Dispute, Payment, Refund
+
+logger = logging.getLogger(__name__)
 
 CHECKOUT_MINUTES = 35  # Stripeの下限が30分なので、少し余裕を足す
 DISPUTE_WON = {"won", "warning_closed", "prevented"}
@@ -59,6 +70,10 @@ class PublishBlocked(Exception):
         self.reasons = reasons
 
 
+class PurgeIncomplete(Exception):
+    """保存期限の処理が途中で残った。次の回で続きから進む。"""
+
+
 # --- 注文 ---
 
 def confirmation_terms(event):
@@ -76,8 +91,16 @@ def confirmation_terms(event):
 def place_order(request, event, email, shown_total):
     """カートから注文を作り、(注文, 支払い画面のURL) を返す。
 
-    前の注文の支払い画面が残っていれば、先に使えなくする。
+    前の注文の支払い画面が残っていれば、先に使えなくする。複数のタブから同時に送られても、
+    支払える注文が1つだけになるよう、セッションとイベントごとに順番を付ける。
     """
+    if not request.session.session_key:
+        request.session.save()
+    with held_lock(f"place_order:{request.session.session_key}:{event.pk}"):
+        return _place_order(request, event, email, shown_total)
+
+
+def _place_order(request, event, email, shown_total):
     _close_previous(request, event)
     cart = carts.load(request, event)
     if not cart.count or cart.unavailable or cart.total != shown_total:
@@ -125,11 +148,15 @@ def place_order(request, event, email, shown_total):
             payment.save()
     links.grant_purchaser(request, order)
     request.session[OPEN_ORDER_KEY] = {**request.session.get(OPEN_ORDER_KEY, {}), str(event.pk): order.pk}
+    # 次に待っているタブが読めるよう、ロックを外す前に保存する
+    request.session.save()
     return order, session.url
 
 
 def _close_previous(request, event):
-    order_id = request.session.get(OPEN_ORDER_KEY, {}).get(str(event.pk))
+    # ロックを待つ間に別のタブが注文していることがあるので、保存済みのセッションから読む
+    saved = type(request.session)(request.session.session_key)
+    order_id = saved.get(OPEN_ORDER_KEY, {}).get(str(event.pk))
     payment = Payment.objects.filter(order_id=order_id, status="open").first() if order_id else None
     if payment is None:
         return
@@ -208,9 +235,20 @@ def _attention(order, reason):
     if order.attention_reason == reason:
         return
     order.attention_reason = reason
-    address = SiteSettings.load().email
-    if address:
-        queue_email(None, "operator_alert", to_email=address)
+    queue_operator_alert()
+
+
+def fail_abandoned_payments():
+    """支払い画面を作る途中で止まった注文を終わらせる。URLを渡していないので、支払われることはない。"""
+    limit = timezone.now() - timedelta(hours=1)
+    for order_id in Payment.objects.filter(status="creating", created_at__lt=limit).values_list("order_id", flat=True):
+        with transaction.atomic():
+            order, payment = _lock(order_id)
+            if payment.status == "creating":
+                move(payment, "status", "failed", Payment.TRANSITIONS)
+                move(order, "payment_status", "canceled", Order.PAYMENT_TRANSITIONS)
+                payment.save()
+                order.save()
 
 
 # --- 返金と異議申立て ---
@@ -320,10 +358,12 @@ def set_manual_hold(order, hold):
 def resend_link(order, *, new_email=None):
     """古いリンクをすべて失効させ、新しいリンクを送る。宛先の訂正もここで行う。"""
     order, _ = _lock(order.pk)
-    if new_email:
+    changed = bool(new_email) and new_email != order.buyer_email
+    if changed:
         order.buyer_email = new_email
         order.save()
     links.revoke_links(order)
+    stop_unsent_emails(order, address_changed=changed)
     return queue_email(order, "link_resent")
 
 
@@ -384,6 +424,24 @@ def set_visibility(photo, visible):
 
 
 @transaction.atomic
+def receive_deletion_request(photo, *, reason, contact):
+    """購入者からの削除・非公開の依頼（B05）を受け付け、運営者に知らせる。依頼の行を返す。
+
+    同時に届いた同じ内容の依頼は、1件にまとめる。
+    """
+    photo = Photo.objects.select_for_update().get(pk=photo.pk)
+    values = {"photo": photo, "reason": reason or "", "contact": contact or None}
+    same = DeletionRequest.objects.filter(
+        **values, status="received", created_at__gt=timezone.now() - timedelta(minutes=10)
+    ).first()
+    if same:
+        return same
+    req = DeletionRequest.objects.create(**values)
+    queue_operator_alert()
+    return req
+
+
+@transaction.atomic
 def close_deletion_request(req, status, user):
     """削除依頼を対応済み（done）か却下（rejected）にする。写真の操作は先に済ませておく。"""
     req = DeletionRequest.objects.select_for_update().get(pk=req.pk)
@@ -421,3 +479,89 @@ def change_event_status(event, new):
     move(event, "status", new, Event.TRANSITIONS)
     event.save()
     return event
+
+
+# --- 保存期限の処理（1日1回） ---
+
+def purge_blockers(event):
+    """保存期限を過ぎても、まだ写真を消せない理由。空なら消してよい。"""
+    # 確認の間に支払いが確定しても見落とさないよう、支払い待ち → DL権の順に見る
+    if event.orders.filter(payment_status="pending").exists():
+        return ["支払い待ちの注文があります"]
+    if event.orders.filter(
+        payment_status__in=["paid", "refund_pending"], fulfillment_status="unfulfilled"
+    ).exclude(attention_reason=None).exists():
+        return ["支払い済みで、写真をまだ渡せていない注文があります"]
+    if DownloadGrant.objects.filter(
+        order_item__order__event=event, order_item__order__payment_status__in=["paid", "refund_pending"],
+        revoked_at=None, expires_at__gt=timezone.now(),
+    ).exists():
+        return ["ダウンロードの期限が残っている注文があります"]
+    return []
+
+
+def purge_event(event):
+    """保存期限を過ぎたイベントの写真を消す。まだ消せない時は何もせずFalse。
+
+    写真の行（番号と注文とのつながり）は残す。途中で止まっても、次に呼べば残りから続ける。
+    """
+    if event.status == "published":
+        event = change_event_status(event, "closed")
+    with transaction.atomic():
+        event = Event.objects.select_for_update().get(pk=event.pk)
+        if event.status == "closed":
+            if event.purge_after > timezone.now() or purge_blockers(event):
+                return False
+            move(event, "status", "purging", Event.TRANSITIONS)
+            event.save()
+    if event.status != "purging":
+        return event.status == "purged"
+
+    failed = 0
+    for pk in list(event.photos.filter(files_purged_at=None).values_list("pk", flat=True)):
+        try:
+            _purge_photo(pk)
+        except Exception:
+            logger.exception("保存期限を過ぎた写真のファイルを消せませんでした（写真 %s）", pk)
+            failed += 1
+    # 処理の途中で落ちて、どの行からも指されなくなったファイルも消す
+    prefixes = [f"{kind}/{event.pk}/" for kind in ("upload", "original", "derived")]
+    for prefix in prefixes:
+        storage.delete(*storage.list_keys(prefix))
+    left = failed or any(next(iter(storage.list_keys(p)), None) for p in prefixes)
+    with transaction.atomic():
+        event = Event.objects.select_for_update().get(pk=event.pk)
+        if left or event.photos.filter(files_purged_at=None).exists():
+            raise PurgeIncomplete(f"イベント {event.pk}: 消せていないファイルがあります")
+        if move(event, "status", "purged", Event.TRANSITIONS):
+            event.purged_at = timezone.now()
+            event.save()
+            audit.record("event_purged", event, detail={"count": event.photos.count()})
+    return True
+
+
+def _purge_photo(photo_id):
+    from photosales.imaging.tasks import purge_photo_files
+
+    with transaction.atomic():
+        photo = Photo.objects.select_for_update().get(pk=photo_id)
+        # 先に削除済みにする。処理中の写真があっても、その結果は捨てられる
+        if move(photo, "visibility", "deleted", Photo.VISIBILITY_TRANSITIONS):
+            photo.deleted_at = timezone.now()
+        photo.original_filename = ""
+        photo.save()
+    purge_photo_files(photo_id=str(photo_id))
+
+
+def purge_expired_events():
+    """保存期限を過ぎたイベントを順に処理する。1つの失敗で、ほかを止めない。"""
+    failed = []
+    due = Q(status="purging") | Q(status__in=["published", "closed"], purge_after__lte=timezone.now())
+    for event in Event.objects.filter(due).order_by("purge_after"):  # 削除を始めたものは、期限を延ばしても最後まで進める
+        try:
+            purge_event(event)
+        except Exception:
+            logger.exception("保存期限の処理が終わりませんでした（イベント %s）", event.pk)
+            failed.append(str(event.pk))
+    if failed:
+        raise PurgeIncomplete(f"{len(failed)}件のイベントが残りました: {failed[:3]}")

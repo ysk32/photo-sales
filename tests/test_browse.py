@@ -10,6 +10,8 @@ from django.utils import timezone
 from photosales.access import services as access
 from photosales.access.models import AccessAttempt
 from photosales.catalog.models import DeletionRequest, Photo
+from photosales.ordering.links import create_link, revoke_links
+from photosales.ordering.models import EmailMessage
 from photosales.storefront import views_browse
 
 pytestmark = pytest.mark.django_db
@@ -112,6 +114,24 @@ def test_hidden_photo_is_refused(shop, album, client, visibility):
     page = client.get(url("photo_list", album)).content.decode()
     assert str(photo.pk) not in page and "3枚" in page
     assert "見つかりませんでした" in client.get(url("photo_list", album), {"number": photo.number}).content.decode()
+
+
+def test_some_codes_died(shop, event, album, client):
+    """片方のコードだけが失効した時は、理由を伝えて残りの写真へ案内する。"""
+    lost, never = shop.album(event, "2年生"), shop.album(event, "3年生")
+    shop.enter(client, album)
+    dead = shop.enter(client, lost)
+    access.revoke_code(dead)
+    places = [client.get(url("photo_detail", a.photos.first())) for a in (lost, never)]
+    places.append(client.get("/photos/00000000-0000-0000-0000-000000000000/"))
+    # 範囲外の写真があるかどうかは、応答の違いからわからない
+    assert {(r.status_code, r["Location"]) for r in places} == {(302, "/?need=code")}
+    assert client.post(url("toggle_photo", lost.photos.first()), headers=HTMX)["HX-Redirect"] == "/?need=code"
+    assert client.get(url("photo_list", album)).status_code == 200
+    page = client.get("/?need=code").content.decode()
+    assert "一部のコードが使えなくなりました" in page and url("photo_list", album) in page and "2年生" not in page
+    assert "一部のコード" not in client.get("/").content.decode()
+    assert client.get(url("photo_detail", lost.photos.first())).status_code == 404
 
 
 def test_media_redirects_to_short_lived_url(shop, album, client):
@@ -265,6 +285,59 @@ def test_purchased_mark(shop, album, client):
     assert client.get(url("photo_list", album)).content.decode().count("購入済み") == 1
 
 
+def test_own_orders_are_linked(shop, event, album, client):
+    order = shop.order(client, album, count=1)
+    link = reverse("order_detail", args=[order.number])
+    bought, other = album.photos.order_by("number")[:2]
+    assert link in client.get("/").content.decode()
+    assert link in client.get(url("photo_detail", bought)).content.decode()
+    assert link not in client.get(url("photo_detail", other)).content.decode()
+    assert link not in Client().get("/").content.decode()
+    type(event).objects.filter(pk=event.pk).update(status="closed")
+    assert link in enter(client, shop.code(album)).content.decode()  # 販売終了の画面
+
+
+def test_revoked_link_is_not_offered(shop, album, client):
+    order = shop.order(Client(), album, count=1)
+    link = reverse("order_detail", args=[order.number])
+    client.get(reverse("open_order_link", args=[create_link(order)]))
+    shop.enter(client, album)
+    photo = url("photo_detail", order.items.first().photo)
+    assert link in client.get("/").content.decode() and link in client.get(photo).content.decode()
+    revoke_links(order)
+    assert link not in client.get("/").content.decode()
+    page = client.get(photo).content.decode()
+    assert link not in page and "購入時のメールにあるリンク" in page
+
+
+def test_unpaid_order_is_not_offered(shop, album, client):
+    order = shop.order(client, album, paid=False)
+    assert order.number not in client.get("/").content.decode()
+
+
+def test_select_error_is_in_the_dock(shop, album, client):
+    shop.enter(client, album)
+    for page in (url("photo_list", album), url("photo_detail", album.photos.first())):
+        text = client.get(page).content.decode()
+        assert text.count('id="select-error"') == 1
+        assert text.index('class="dock"') < text.index('id="select-error"')
+
+
+def test_nul_characters_do_not_break(shop, album, client):
+    """DBが受け付けない文字を、どの入力から送っても500にしない。"""
+    assert enter(client, "\0" * 10).status_code == 200
+    assert enter(client, "AAAAA\0" + "2222").status_code == 200
+    shop.enter(client, album)
+    for query in ({"number": "\0"}, {"number": "1\0"}, {"page": "\0"}):
+        assert client.get(url("photo_list", album), query).status_code in (200, 302)
+    photo = album.photos.first()
+    assert client.post(url("toggle_photo", photo), {"on": "\0", "view": "\0"}).status_code == 302
+    for data in ({"reason": "a\0"}, {"contact": "a\0"}):
+        r = client.post(url("deletion_request", photo), data)
+        assert r.status_code == 200 and "-error" in r.content.decode()
+    assert not DeletionRequest.objects.exists()
+
+
 # --- B05 ---
 
 def test_deletion_request_once(shop, album, client):
@@ -285,6 +358,45 @@ def test_deletion_request_without_contact(shop, album, client):
     client.post(url("deletion_request", photo), {})
     assert DeletionRequest.objects.get().contact is None
     assert "返事は届きません" in client.get(url("deletion_request", photo)).content.decode()
+
+
+def fresh_client(row):
+    """Cookieを捨てて、同じコードで入り直した端末。"""
+    client = Client()
+    session = client.session
+    session["codes"] = [row.pk]
+    session.save()
+    return client
+
+
+def ask(row, photo, reason):
+    return fresh_client(row).post(url("deletion_request", photo), {"reason": reason})
+
+
+def test_deletion_requests_are_limited_per_code_and_photo(shop, album):
+    row = shop.enter(Client(), album)
+    photo, other = album.photos.all()[:2]
+    assert [ask(row, photo, f"理由{n}").status_code for n in range(3)] == [302] * 3
+    r = ask(row, photo, "理由3")
+    page = r.content.decode()
+    assert r.status_code == 429 and DeletionRequest.objects.count() == 3
+    assert "すでに受け付けています" in page and "今回書いた内容は送られていません" in page and "contact@example.com" in page
+    # 二重に押した2回目、ほかの写真、ほかのコードは止めない
+    assert ask(row, photo, "理由2").status_code == 302 and DeletionRequest.objects.count() == 3
+    assert ask(row, other, "理由").status_code == 302
+    assert ask(shop.enter(Client(), album), photo, "別の家庭").status_code == 302
+    # 対応が済むか1日たてば、また送れる
+    DeletionRequest.objects.filter(photo=photo, reason="理由0").update(status="rejected")
+    assert ask(row, photo, "理由4").status_code == 302
+    assert ask(row, photo, "理由5").status_code == 429
+    DeletionRequest.objects.update(created_at=timezone.now() - timedelta(hours=25))
+    assert ask(row, photo, "理由5").status_code == 302
+
+
+def test_deletion_request_tells_operator(shop, album, client):
+    shop.enter(client, album)
+    client.post(url("deletion_request", album.photos.first()), {"reason": "本人の希望"})
+    assert EmailMessage.objects.filter(kind="operator_alert", to_email="contact@example.com").count() == 1
 
 
 def test_deletion_request_too_long(shop, album, client):

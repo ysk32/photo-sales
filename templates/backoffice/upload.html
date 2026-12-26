@@ -19,14 +19,17 @@
       {% regroup albums by event as groups %}{% for g in groups %}<optgroup label="{{ g.grouper.name }}（{{ g.grouper.get_status_display }}）">
         {% for a in g.list %}<option value="{{ a.pk }}"{% if a == album %} selected{% endif %}>{{ g.grouper.name }} / {{ a.name }}</option>{% endfor %}
       </optgroup>{% endfor %}
+      {% for e in no_albums %}<optgroup label="{{ e.name }}（{{ e.get_status_display }}）"><option disabled>アルバムがありません（先に追加してください）</option></optgroup>{% endfor %}
     </select>
     <button class="tool-btn" type="submit">{% if album %}切り替える{% else %}開く{% endif %}</button>
   </div>
 </form>
 {% else %}
 {% url 'admin:catalog_event_add' as event_add %}
-<p>先にイベントとアルバムを作ってください。{% if event_add %}<a href="{{ event_add }}">イベントを作る</a>{% endif %}</p>
+{% if not no_albums %}<p>先にイベントとアルバムを作ってください。{% if event_add %}<a href="{{ event_add }}">イベントを作る</a>{% endif %}</p>{% endif %}
 {% endif %}
+{% if no_albums %}<div class="tool-note"><strong>アルバムがないイベントには、写真を送れません。</strong>
+<ul>{% for e in no_albums %}<li>{{ e.name }}　<a href="{% url 'admin:catalog_event_change' e.pk %}#albums-group">アルバムを追加する</a></li>{% endfor %}</ul></div>{% endif %}
 
 {% if album %}
 <section class="tool-section" aria-labelledby="send-title">
@@ -99,10 +102,10 @@
     </ul>
     <div class="tool-dock">
       <button class="tool-btn tool-btn-main" type="submit">選んだ写真をまとめて公開</button>
-      <p class="tool-quiet">{% if album.event.status == "published" %}販売中のイベントなので、すぐに購入者に見えます。{% else %}イベントを公開するまで、購入者には見えません。{% endif %}</p>
+      <p class="tool-quiet">{% if album.event.status == "published" %}販売中のイベントなので、すぐに購入者に見えます。{% elif album.event.status == "draft" %}このイベントは準備中です。「販売を始める」まで、購入者には見えません。{% else %}このイベントは販売を終了しています。販売を再開するまで、購入者には見えません。{% endif %}</p>
     </div>
   </form>
-  {% elif not waiting %}<p>{% if counts.visible %}公開を待っている写真はありません。{% else %}まだ写真がありません。{% endif %}</p>{% endif %}
+  {% elif not waiting %}<p>{% if counts.visible %}公開を待っている写真はありません。{% if next_step %}{{ next_step }}{% endif %}{% else %}まだ写真がありません。{% endif %}</p>{% endif %}
   {% if after or next_after %}<p class="tool-actions">{% if after %}<a class="tool-link" href="?album={{ album.pk }}#result">最初から見る</a>{% endif %}{% if next_after %}<a class="tool-link" href="?album={{ album.pk }}&amp;after={{ next_after }}#result">写真 {{ next_after|stringformat:"04d" }} より後を見る</a>{% endif %}</p>{% endif %}
 </section>
 {% endif %}

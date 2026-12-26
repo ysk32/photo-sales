@@ -36,7 +36,7 @@ body { font-size: 0.9375rem; line-height: 1.6; }
 .module caption, .module h2, .inline-group h2, #changelist-filter h2 { text-transform: none; letter-spacing: 0; }
 thead th, thead th a { text-transform: none; letter-spacing: 0; white-space: nowrap; }
 #changelist table tbody td, #changelist table tbody th { vertical-align: middle; }
-.object-tools a:link, .object-tools a:visited { display: inline-flex; align-items: center; font-size: 0.875rem; text-transform: none; letter-spacing: 0; }
+.object-tools a:link, .object-tools a:visited { display: inline-flex; align-items: center; font-size: 0.875rem; text-transform: none; letter-spacing: 0; white-space: nowrap; }
 
 .intro { max-width: 46em; margin: 0 0 16px; }
 .lead { font-size: 1.0625rem; margin: 0 0 12px; }
@@ -114,11 +114,50 @@ input[type="color"] { width: 88px; height: 44px; padding: 3px; }
 /* 表は折り返さず、入りきらない時は横に送る */
 #changelist-form .results { overflow-x: auto; }
 #changelist table tbody td, #changelist table tbody th { white-space: nowrap; }
-#changelist table .field-last_error, #changelist table .field-summary, #changelist table .field-album_names { white-space: normal; min-width: 16em; }
+.cell-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--body-quiet-color); font-size: 0.8125rem; }
+/* 長いイベント名は折り返す。右の列（状態など）を画面の外に出さない */
+#changelist table .field-event, #changelist table .field-name, #changelist table .field-album_name, #changelist table .field-place { white-space: normal; min-width: 8em; max-width: 16em; overflow-wrap: anywhere; line-height: 1.4; }
+.model-deletionrequest #changelist table .field-summary { min-width: 9em; }
+#changelist table .field-target { white-space: normal; min-width: 14em; }
+#changelist table .field-error, #changelist table .field-summary, #changelist table .field-album_names { white-space: normal; min-width: 16em; }
 
-/* 狭い画面。表は横に送って見る。指で押せる大きさにする */
+.showing { margin: 0 0 16px; }
+.callout .operations { margin: 10px 0 0; }
+label.check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; width: auto; }
+.legal-tools { margin: 8px 0 0; }
+.legal-tools [hidden], button.op[hidden] { display: none; }
+#sitesettings_form .form-row textarea.legal-filled { height: 30em; }
+.legal-left { margin: 8px 0 0; padding: 0; color: var(--error-fg); font-weight: 700; }
+.legal-left:empty { display: none; }
+
+/* 狭い画面。一覧は横に送って見る。指で押せる大きさにする */
 @media (max-width: 767px) {
-  .inline-group .tabular { overflow-x: auto; }
+  /* イベントのアルバムと価格表の商品。1行を1枚のカードにして、全部の欄を画面に収める */
+  .inline-group .tabular table, .inline-group .tabular tbody { display: block; width: 100%; }
+  .inline-group .tabular thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .inline-group .tabular tr.form-row:not(.empty-form), .inline-group .tabular tr.add-row, .inline-group .tabular tr.row-form-errors { display: block; padding: 10px; border-bottom: 1px solid var(--border-color); }
+  .inline-group .tabular tr.form-row td, .inline-group .tabular tr.add-row td, .inline-group .tabular tr.row-form-errors td { display: block; padding: 4px 0; border: 0; width: auto; height: auto; }
+  .inline-group .tabular td.original { position: static; }
+  .inline-group .tabular td.original p { display: none; }
+  .inline-group .tabular tr.form-row td[class^="field-"], .inline-group .tabular tr.has_original td.delete { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); align-items: center; gap: 8px; min-height: 44px; }
+  .inline-group .tabular td[class^="field-"]::before, .inline-group .tabular tr.has_original td.delete::before { color: var(--body-quiet-color); }
+  .inline-group .tabular td .errorlist { grid-column: 1 / -1; order: -1; }
+  .inline-group .tabular td input:not([type="checkbox"]) { width: 100%; max-width: 100%; box-sizing: border-box; min-height: 44px; font-size: 1rem; }
+  .inline-group .tabular td input[type="checkbox"] { width: 22px; height: 22px; }
+  .inline-group .tabular td p { margin: 0; padding: 0; }
+  .inline-group .tabular td p a { display: inline-flex; align-items: center; min-height: 44px; }
+  #albums-group .field-name::before { content: "アルバム名"; }
+  #albums-group .field-sort_order::before { content: "並び順"; }
+  #albums-group .field-contents::before { content: "写真"; }
+  #products-group .field-name::before { content: "商品名"; }
+  #products-group .field-price::before { content: "税込価格（円）"; }
+  #products-group .field-is_active::before { content: "販売中"; }
+  .inline-group .tabular tr.has_original td.delete::before { content: "削除する"; }
+  .cards, .cards tbody { display: block; }
+  .cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cards tr { display: block; padding: 10px; border-bottom: 1px solid var(--border-color); }
+  .cards td { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); align-items: center; gap: 8px; padding: 4px 0; border: 0; white-space: normal; }
+  .cards td::before { content: attr(data-label); color: var(--body-quiet-color); }
   .submit-row input, .submit-row a, .actions select, .actions .button, #toolbar input[type="submit"], .object-tools a:link, .object-tools a:visited { display: inline-flex; align-items: center; min-height: 44px; }
   #user-tools a, #user-tools button, #logout-form button { min-height: 44px; display: inline-flex; align-items: center; margin-right: 10px; border-bottom: 0; }
   #user-tools { line-height: 1.4; }

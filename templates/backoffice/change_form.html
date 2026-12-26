@@ -12,6 +12,7 @@
 {% if original %}
 {% if state %}<p class="lead">状態: <strong>{{ state }}</strong></p>{% endif %}
 {% if note %}<p class="intro">{{ note }}</p>{% endif %}
+{% if notices %}<section class="callout" aria-label="確かめること"><ul>{% for text, label, url in notices %}<li>{{ text }}{% if url %}　<a href="{{ url }}">{{ label }}</a>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
 {% if missing %}<section class="callout" aria-labelledby="missing-title"><h2 id="missing-title">空の必須項目があります</h2>
 <p>すべて入れるまで、イベントの販売を始められません。</p><ul>{% for name in missing %}<li>{{ name }}</li>{% endfor %}</ul></section>{% endif %}
 {% if blockers %}<section class="callout" aria-labelledby="blockers-title"><h2 id="blockers-title">販売を始める前に、することがあります</h2>

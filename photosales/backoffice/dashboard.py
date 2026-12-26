@@ -3,11 +3,13 @@
 from django.db.models import Count, Sum
 from procrastinate.contrib.django.models import ProcrastinateJob
 
-from photosales.catalog.models import DeletionRequest, Photo
+from photosales.catalog.models import DeletionRequest, Event, Photo
 from photosales.core.models import SiteSettings
 from photosales.ordering.models import EmailMessage, Order
+from photosales.ordering.services import NOT_SENT
 from photosales.payment.models import WebhookEvent
 
+from .admin_catalog import EVENT_CHECKS
 from .operations import link
 
 # それぞれの一覧で失敗を見せるので、ジョブとしては数えない
@@ -23,14 +25,17 @@ def tasks():
     rows = [
         *((f"注文: {text}", reasons.get(key, 0), link("admin:ordering_order_changelist", attention=key))
           for key, text in Order.ATTENTION),
+        *((text, find(Event.objects.all()).count(), link("admin:catalog_event_changelist", check=key))
+          for key, (text, find) in EVENT_CHECKS.items()),
         ("写真の削除・非公開の依頼", DeletionRequest.objects.filter(status="received").count(),
          link("admin:catalog_deletionrequest_changelist", status__exact="received")),
         ("処理に失敗した写真", photos.filter(processing_status="failed").count(),
          link("admin:catalog_photo_changelist", processing_status__exact="failed")),
         ("使えない形式の写真", photos.filter(processing_status="rejected").count(),
          link("admin:catalog_photo_changelist", processing_status__exact="rejected")),
-        ("送れなかったメール", EmailMessage.objects.filter(status="failed").count(),
-         link("admin:ordering_emailmessage_changelist", status__exact="failed")),
+        ("送れなかったメール", EmailMessage.objects.filter(status="failed").exclude(
+            last_error__startswith=NOT_SENT).count(),
+         link("admin:ordering_emailmessage_changelist", status="failed")),
         ("処理に失敗したStripeからの通知", WebhookEvent.objects.filter(status="failed").count(),
          link("admin:payment_webhookevent_changelist", status__exact="failed")),
         ("失敗したそのほかの処理",

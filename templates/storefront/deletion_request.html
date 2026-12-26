@@ -1,12 +1,17 @@
 {% extends "storefront/browse_base.html" %}
-{% block title %}{% if sent %}依頼を受け付けました{% else %}{% if form.errors %}エラー: {% endif %}写真の削除・非公開の依頼{% endif %}{% endblock %}
-{% block band %}<a class="back" href="{% url 'photo_detail' photo.pk %}">写真へ戻る</a><h1>{% if sent %}依頼を受け付けました{% else %}写真の削除・非公開の依頼{% endif %}</h1>{% endblock %}
+{% block title %}{% if limited %}依頼は受け付け済みです{% elif sent %}依頼を受け付けました{% else %}{% if form.errors %}エラー: {% endif %}写真の削除・非公開の依頼{% endif %}{% endblock %}
+{% block band %}<a class="back" href="{% url 'photo_detail' photo.pk %}">写真へ戻る</a><h1>{% if limited %}依頼は受け付け済みです{% elif sent %}依頼を受け付けました{% else %}写真の削除・非公開の依頼{% endif %}</h1>{% endblock %}
 {% block main %}
 <div class="request-photo"><span class="mat"><img src="{% url 'photo_media' photo.pk 'thumb' %}" width="{{ photo.width }}" height="{{ photo.height }}" alt="写真 {{ photo.tag }}"></span>
 <p>写真番号 <span class="tag">{{ photo.tag }}</span></p></div>
-{% if sent %}
+{% if limited %}
+<div class="stack-small"><p>この写真への依頼は、すでに受け付けています。運営者が内容を確かめるまでお待ちください。</p>
+<p>今回書いた内容は送られていません。伝えたいことがある時は、下の連絡先へお願いします。</p></div>
+{% elif sent %}
 <div class="stack-small"><p>運営者が内容を確かめて、削除か非公開にするかを決めます。それまでは写真が表示されることがあります。</p>
 <p>{% if has_contact %}返事は、書いていただいた連絡先に運営者からお送りします。{% else %}連絡先の記入がなかったため、返事は届きません。{% endif %}</p></div>
+{% endif %}
+{% if sent or limited %}
 <section class="stack-small"><h2>お急ぎの時、書き足したい時</h2><p>写真番号を添えてご連絡ください。</p>{% include "includes/contact.html" %}</section>
 <p><a class="btn btn-secondary" href="{{ list_url }}">写真の一覧へ戻る</a></p>
 {% else %}

@@ -1,7 +1,10 @@
-{# 注文リンクをなくした人の案内（B01、販売終了の表示） #}
+{# 注文リンクをなくした人の案内（B01、販売終了の表示）。ordersはこの端末で開ける注文 #}
 <section class="lost-link">
 <h2>購入済みの方</h2>
-<p>購入時のメールにあるリンクから、写真を保存できます。</p>
+{% if orders %}<ul class="own-orders">{% for order in orders %}
+<li><a class="btn btn-secondary" href="{% url 'order_detail' order.number %}"><span>{{ order.event.name }}の注文ページ<small>注文番号 {{ order.number }}</small></span></a></li>{% endfor %}</ul>
+<p>ほかの注文は、購入時のメールにあるリンクから開けます。</p>
+{% else %}<p>購入時のメールにあるリンクから、写真を保存できます。</p>{% endif %}
 <details><summary>メールが見つからない場合</summary>
 <p>迷惑メールのフォルダーをご確認ください。見つからない時は、購入時のメールアドレスと購入した日を添えてお問い合わせください。リンクをもう一度お送りします。</p>
 {% include "includes/contact.html" %}

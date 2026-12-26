@@ -1,3 +1,7 @@
-<div id="checking-poll"{% if not late %} class="poll-idle"{% endif %} role="status" hx-get="{% url 'checkout_return' %}?order={{ order.number }}&amp;poll={% if late %}late{% else %}1{% endif %}" hx-trigger="every {% if late %}30s{% else %}4s{% endif %}" hx-swap="outerHTML">
-{% if late %}<div class="notice"><strong>確認に時間がかかっています。</strong><p>もう一度支払わないでください。注文番号 {{ order.number }} を添えて、次の連絡先へお問い合わせください。</p>{% include "includes/contact.html" %}</div>{% endif %}
-</div>
+{# 待っている間の案内。10分を超えたら、全体を連絡先の付いた案内に入れ替える #}
+<div class="notice" id="checking-poll" hx-get="{% url 'checkout_return' %}?order={{ order.number }}&amp;poll={% if late %}late{% else %}1{% endif %}" hx-trigger="every {% if late %}30s{% else %}4s{% endif %}" hx-swap="outerHTML">
+{% if late %}<strong>確認に時間がかかっています。</strong>
+<p>もう一度支払わないでください。この画面を閉じても、確認が終わればメールでリンクをお送りします。お急ぎの時は、注文番号 {{ order.number }} を添えてお問い合わせください。</p>{% include "includes/contact.html" %}
+{% else %}<strong>もう一度支払う必要はありません。</strong>
+<p>この画面を閉じても、確認が終わればメールでリンクをお送りします。10分たっても変わらない時は、ここに連絡先を表示します。</p>
+{% endif %}</div>

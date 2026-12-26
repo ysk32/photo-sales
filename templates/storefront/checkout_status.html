@@ -9,10 +9,8 @@
 {% if state == "checking" %}
 <ul class="thumbs">{% for item in items %}<li><span class="mat"><img src="{% url 'order_thumb' order.number item.pk %}" alt="" width="110" height="76"></span><span class="tag">{{ item.tag }}</span></li>{% endfor %}</ul>
 <p class="lead">このままお待ちください。確認が終わると、写真を保存できる画面に変わります。</p>
-<div class="notice"><strong>もう一度支払う必要はありません。</strong><p>この画面を閉じても、確認が終わればメールでリンクをお送りします。</p></div>
-{% include "storefront/_checking_poll.html" %}
+<div role="status">{% include "storefront/_checking_poll.html" %}</div>
 <a class="btn btn-secondary" href="{% url 'checkout_return' %}?order={{ order.number }}">最新の状態を見る</a>
-<p class="muted">10分たっても変わらない場合は、注文番号を添えて<a class="inline-target" href="{% url 'about' %}#contact">お問い合わせ</a>ください。</p>
 {% elif state == "canceled" %}
 <p class="lead">請求はありません。</p>
 <p>支払いの手続きが時間切れか取り消しになったため、この注文は終了しました。</p>

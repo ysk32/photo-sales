@@ -39,10 +39,16 @@
     second.addEventListener("change", compare);
   }
 
-  // B09: 保存を始めても画面が変わらないので、始めたことを知らせる
+  // B06: 「戻る」で支払う前の表示がそのまま出た時は、取り直す
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted && document.querySelector("[data-refresh-on-back]")) location.reload();
+  });
+
+  // B09: 保存を始めても画面が変わらないので、始めたことを押した行に残し、読み上げにも伝える
   const saved = document.querySelector("[data-save-status]");
   document.querySelectorAll("form[data-save]").forEach((item) =>
     item.addEventListener("submit", () => {
+      item.closest("li").querySelector("[data-saved]").hidden = false;
       saved.textContent = `写真${item.dataset.save}の保存を始めました。`;
     }),
   );

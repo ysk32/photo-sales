@@ -1,4 +1,4 @@
-"""設定は環境変数で変える。何も指定しなければ手元の開発用になる。"""
+"""設定は環境変数で変える。手元の開発では PS_DEBUG=1 を付ける。付けなければ本番として動く。"""
 
 import os
 from pathlib import Path
@@ -9,28 +9,29 @@ from django.utils.csp import CSP
 BASE_DIR = Path(__file__).resolve().parent.parent
 env = os.environ.get
 
-DEBUG = env("PS_DEBUG", "1") == "1"
+DEBUG = env("PS_DEBUG", "0") == "1"
+_missing = []
 
 
-def secret(name, dev_value):
-    """開発用の固定値は、DEBUGの時だけ使える。"""
-    value = env(name)
+def required(name, dev_value):
+    """本番で必ず要る値。開発用の固定値は、PS_DEBUG=1 の時だけ使える。"""
+    value = env(name, "").strip()
     if value:
         return value
-    if DEBUG:
-        return dev_value
-    raise ImproperlyConfigured(f"{name} を設定してください")
+    if not DEBUG:
+        _missing.append(name)
+    return dev_value
 
 
-SECRET_KEY = secret("PS_SECRET_KEY", "dev-only-secret-key")
+SECRET_KEY = required("PS_SECRET_KEY", "dev-only-secret-key")
 # アクセスコードのHMACの鍵。DBの外に置く（R6）
-ACCESS_CODE_KEYS = {1: secret("PS_ACCESS_CODE_KEY", "dev-only-access-code-key").encode()}
+ACCESS_CODE_KEYS = {1: required("PS_ACCESS_CODE_KEY", "dev-only-access-code-key").encode()}
 ACCESS_CODE_KEY_VERSION = 1
 
-ALLOWED_HOSTS = env("PS_ALLOWED_HOSTS", "*" if DEBUG else "").split(",")
+ALLOWED_HOSTS = [h.strip() for h in required("PS_ALLOWED_HOSTS", "*").split(",") if h.strip()]
 CSRF_TRUSTED_ORIGINS = [o for o in env("PS_CSRF_TRUSTED_ORIGINS", "").split(",") if o]
 # メールに書くURLの土台
-SITE_URL = env("PS_SITE_URL", "http://127.0.0.1:8000").rstrip("/")
+SITE_URL = required("PS_SITE_URL", "http://127.0.0.1:8000").rstrip("/")
 # 前段にある信頼できるプロキシの数。0ならX-Forwarded-Forを見ない
 TRUSTED_PROXY_COUNT = int(env("PS_TRUSTED_PROXY_COUNT", "0"))
 
@@ -91,7 +92,7 @@ DATABASES = {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": env("PS_DB", "photosales"),
         "USER": env("PS_DB_USER", "photosales"),
-        "PASSWORD": secret("PS_DB_PASSWORD", "photosales"),
+        "PASSWORD": required("PS_DB_PASSWORD", "photosales"),
         "HOST": env("PS_DB_HOST", "127.0.0.1"),
         "PORT": env("PS_DB_PORT", "5432"),
     }
@@ -116,13 +117,13 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = env("PS_STATIC_ROOT", str(BASE_DIR / "staticfiles"))
 
 # --- 保存先（S3互換のみ。すべて非公開） ---
-S3_ENDPOINT_URL = env("PS_S3_ENDPOINT", "http://127.0.0.1:8333")
+S3_ENDPOINT_URL = required("PS_S3_ENDPOINT", "http://127.0.0.1:8333")
 # ブラウザから見える住所。署名URLはこちらで作る
 S3_PUBLIC_ENDPOINT_URL = env("PS_S3_PUBLIC_ENDPOINT", S3_ENDPOINT_URL)
 S3_OPTIONS = {
     "bucket_name": env("PS_S3_BUCKET", "photosales"),
-    "access_key": secret("PS_S3_ACCESS_KEY", "dev-access"),
-    "secret_key": secret("PS_S3_SECRET_KEY", "dev-secret"),
+    "access_key": required("PS_S3_ACCESS_KEY", "dev-access"),
+    "secret_key": required("PS_S3_SECRET_KEY", "dev-secret"),
     "endpoint_url": S3_ENDPOINT_URL,
     "region_name": env("PS_S3_REGION", "us-east-1"),
     "addressing_style": env("PS_S3_ADDRESSING_STYLE", "path"),
@@ -140,9 +141,9 @@ UPLOAD_MAX_PIXELS = 100_000_000
 
 # --- 決済 ---
 # 手元では模擬の決済（photosales.devtools）を使う。Stripeの実通信はテスト用APIキーが要る
-STRIPE_API_KEY = env("PS_STRIPE_API_KEY", "")
+STRIPE_API_KEY = required("PS_STRIPE_API_KEY", "")
 STRIPE_API_BASE = env("PS_STRIPE_API_BASE", "")
-STRIPE_WEBHOOK_SECRET = env("PS_STRIPE_WEBHOOK_SECRET", "whsec_dev" if DEBUG else "")
+STRIPE_WEBHOOK_SECRET = required("PS_STRIPE_WEBHOOK_SECRET", "whsec_dev")
 STRIPE_LIVEMODE = env("PS_STRIPE_LIVEMODE", "0") == "1"
 PAYMENT_GATEWAY = (
     "photosales.devtools.gateway.DevGateway"
@@ -153,12 +154,13 @@ if DEBUG:
     INSTALLED_APPS.append("photosales.devtools")
 
 # --- メール（Django 6.1から MAILERS） ---
-if env("PS_SMTP_HOST"):
+SMTP_HOST = required("PS_SMTP_HOST", "")
+if SMTP_HOST:
     MAILERS = {
         "default": {
             "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
             "OPTIONS": {
-                "host": env("PS_SMTP_HOST"),
+                "host": SMTP_HOST,
                 "port": int(env("PS_SMTP_PORT", "587")),
                 "username": env("PS_SMTP_USER", ""),
                 "password": env("PS_SMTP_PASSWORD", ""),
@@ -173,11 +175,13 @@ else:
             "OPTIONS": {"file_path": env("PS_MAIL_DIR", str(BASE_DIR / "var/mail"))},
         }
     }
-DEFAULT_FROM_EMAIL = env("PS_FROM_EMAIL", "noreply@example.com")
+DEFAULT_FROM_EMAIL = required("PS_FROM_EMAIL", "noreply@example.com")
 
 # --- 守り ---
 # ログインの試行制限と使用済みの確認コードを、全プロセスで共有する（createcachetable が要る）
-CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "django_cache"}}
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "django_cache", "OPTIONS": {"MAX_ENTRIES": 100_000}}}
+# 複数のタブが同時に保存しても、互いの変更を消さない
+SESSION_ENGINE = "photosales.core.sessions"
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 30
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
@@ -188,6 +192,33 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30
     if TRUSTED_PROXY_COUNT:
         SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# --- ログ（標準エラー出力へ） ---
+# 注文リンクのトークンは、開発サーバーのアクセスログにも、404などの警告にも残さない
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {"hide_tokens": {"()": "photosales.core.logs.HideTokens"}},
+    "formatters": {
+        "plain": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"},
+        "server": {
+            "()": "django.utils.log.ServerFormatter", "format": "[{server_time}] {message}", "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "filters": ["hide_tokens"], "formatter": "plain"},
+        "django.server": {"class": "logging.StreamHandler", "filters": ["hide_tokens"], "formatter": "server"},
+    },
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    "loggers": {
+        "django": {"handlers": [], "level": "INFO"},
+        "django.server": {"handlers": ["django.server"], "level": "INFO", "propagate": False},
+        "photosales": {"level": "INFO"},
+        # 起動のたびに出る登録の記録は省き、ワーカーの開始と結果だけを残す
+        "procrastinate": {"level": "WARNING"},
+        "procrastinate.worker": {"level": "INFO"},
+    },
+}
 
 SECURE_CSP = {
     "default-src": [CSP.SELF],
@@ -211,8 +242,14 @@ ACCOUNT_ADAPTER = "photosales.accounts.adapter.OperatorAdapter"
 ACCOUNT_SESSION_REMEMBER = False  # 運営者のログインは、ブラウザを閉じるまで
 MFA_ADAPTER = "photosales.accounts.mfa_adapter.EncryptedMFAAdapter"
 # 二要素認証の秘密の値を暗号化する鍵。DBの外に置く。変えると全員が登録し直しになる
-MFA_ENCRYPTION_KEY = secret("PS_MFA_KEY", "dev-only-mfa-key")
+MFA_ENCRYPTION_KEY = required("PS_MFA_KEY", "dev-only-mfa-key")
+MFA_TOTP_TOLERANCE = 1  # 端末の時計のずれと、入力中の切り替わりを1回分（30秒）だけ許す
 MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]
 MFA_TOTP_ISSUER = "写真販売"
 LOGIN_URL = "account_login"
 LOGIN_REDIRECT_URL = "/admin/"
+
+if _missing:
+    raise ImproperlyConfigured(
+        f"本番に必要な環境変数がありません: {'、'.join(_missing)}。手元の開発なら PS_DEBUG=1 を付けてください。"
+    )

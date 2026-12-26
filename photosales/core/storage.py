@@ -70,6 +70,13 @@ def copy(source, target):
     internal().copy_object(Bucket=_bucket(), Key=target, CopySource={"Bucket": _bucket(), "Key": source})
 
 
+def list_keys(prefix):
+    """prefixで始まるファイルの名前を、すべて順に返す。"""
+    pages = internal().get_paginator("list_objects_v2").paginate(Bucket=_bucket(), Prefix=prefix)
+    for page in pages:
+        yield from (row["Key"] for row in page.get("Contents", []))
+
+
 def delete(*keys):
     for key in filter(None, keys):
         internal().delete_object(Bucket=_bucket(), Key=key)

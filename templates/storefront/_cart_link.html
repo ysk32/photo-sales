@@ -1,1 +1,1 @@
-{% if cart.count %}<a class="btn btn-primary" id="cart-link" href="{% url 'cart' event.pk %}"{% if oob %} hx-swap-oob="true"{% endif %}>カートを見る</a>{% else %}<span class="btn dock-empty" id="cart-link"{% if oob %} hx-swap-oob="true"{% endif %}>写真を選んでください</span>{% endif %}
+{% if cart.count %}<a class="btn btn-primary" id="cart-link" href="{% url 'cart' event.pk %}"{% if oob %} hx-swap-oob="true"{% endif %}>カートを見る</a>{% else %}<span class="btn dock-empty" id="cart-link"{% if oob %} hx-swap-oob="true"{% endif %}>写真を<wbr>選んでください</span>{% endif %}

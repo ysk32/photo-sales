@@ -1,0 +1,5 @@
+{% extends "backoffice/change_form.html" %}
+{% load static %}
+{% block extrahead %}{{ block.super }}<script src="{% static 'js/legal.js' %}" defer></script>{% endblock %}
+{% block after_form %}{% for name, text in legal_templates.items %}<template class="legal-template" data-for="id_{{ name }}">{{ text }}</template>
+{% endfor %}{% endblock %}

@@ -103,8 +103,12 @@ main:focus { outline: none; }
 
 /* フッター */
 .site-footer { border-top: 1px solid var(--line); font-size: 14px; }
-.site-footer nav { max-width: var(--wide); margin: 0 auto; padding: 8px var(--gutter) 16px; display: flex; flex-wrap: wrap; gap: 0 18px; }
+.site-footer nav { max-width: var(--page); margin: 0 auto; padding: 8px var(--gutter) 16px; display: flex; flex-wrap: wrap; gap: 0 12px; }
+.is-wide .site-footer nav { max-width: var(--wide); }
 .site-footer a { min-height: 44px; display: inline-flex; align-items: center; color: var(--muted); }
+
+.own-orders { display: flex; flex-direction: column; gap: 10px; padding: 8px 0; }
+.own-orders small { display: block; font-size: 14px; font-weight: 400; }
 
 .contact { display: flex; flex-direction: column; }
 .contact a { min-height: 44px; display: inline-flex; align-items: center; }

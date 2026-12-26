@@ -2,6 +2,7 @@ from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils.crypto import salted_hmac
 
 from photosales.core.models import TimestampedModel
 
@@ -38,6 +39,16 @@ class User(TimestampedModel, AbstractBaseUser, PermissionsMixin):
 
     def __str__(self):
         return self.display_name or self.email
+
+    def _get_session_auth_hash(self, secret=None):
+        """ログインの印に、認証アプリの登録も含める。登録・付け替え・リセットで、ほかのログインが切れる。"""
+        from allauth.mfa.models import Authenticator
+
+        base = super()._get_session_auth_hash(secret)
+        totp = Authenticator.objects.filter(user_id=self.pk, type=Authenticator.Type.TOTP).values_list("pk").first()
+        if totp is None:
+            return base
+        return salted_hmac("photosales.accounts.totp", f"{base}{totp[0]}", secret=secret, algorithm="sha256").hexdigest()
 
     def save(self, *args, **kwargs):
         self.email = self.email.lower()

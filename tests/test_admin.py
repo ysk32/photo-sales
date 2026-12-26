@@ -1,6 +1,7 @@
 """運営者の画面（A01〜A04、A06、A07、A09〜A16）。"""
 
 import re
+from datetime import timedelta
 
 import pytest
 from allauth.mfa.models import Authenticator
@@ -22,11 +23,14 @@ from photosales.access.models import AccessCode
 from photosales.access.services import find_code
 from photosales.accounts.mfa import SESSION_KEY
 from photosales.accounts.models import User
+from photosales.backoffice import legal
 from photosales.backoffice.access import operator_required
 from photosales.backoffice.admin_settings import contrast_with_white
+from photosales.backoffice.names import JOBS
 from photosales.catalog.models import DeletionRequest, Event, Photo, Product
 from photosales.core.models import AuditLog, SiteSettings
 from photosales.ordering.models import EmailMessage
+from photosales.ordering.services import ADDRESS_CHANGED
 from photosales.payment.models import WebhookEvent
 
 pytestmark = pytest.mark.django_db
@@ -591,3 +595,270 @@ def test_history_goes_to_audit_log(world, client):
     page = client.get(reverse("admin:catalog_event_history", args=[world.event.pk]), follow=True)
     assert page.context["cl"].result_count == 1 and "販売の状態の変更" in body(page)
     assert "前: 販売中、後: 販売終了" in body(page)
+
+
+# --- 一覧の絞り込み ---
+
+def test_event_filter_always_works(world, client):
+    """候補が1つ以下でも、指定したイベントの行だけにする。まとめて操作もその範囲に留まる。"""
+    empty = world.shop.event("写真のない会")
+    for model in (Photo, AccessCode, type(world.order)):
+        assert client.get(listing(model)).context["cl"].result_count > 0
+        for event, count in ((empty, 0), (world.event, None)):
+            response = client.get(listing(model, f"?event__id__exact={event.pk}"))
+            found = response.context["cl"].result_count
+            assert (found == 0) if count == 0 else (found > 0), (model, event)
+            assert f"<strong>{event.name}</strong>" in body(response), (model, event)
+        for bad in ("x", "", "00000000-0000-0000-0000-000000000000"):
+            response = client.get(listing(model, f"?event__id__exact={bad}"))
+            assert response.context["cl"].result_count == 0, (model, bad)
+            assert "見つからない対象" in body(response)
+    ids = [str(p.pk) for p in world.album.photos.all()]
+    client.post(listing(Photo, f"?event__id__exact={empty.pk}"), {
+        "_selected_action": ids, "index": 0, "action": "hide_selected", "select_across": 1,
+    })
+    assert world.album.photos.filter(visibility="visible").count() == 3
+
+
+def test_album_and_actor_filters_always_work(world, client, operator):
+    other = world.shop.album(world.shop.event("別の会"), "2年生", photos=1)
+    for query, count in (
+        (f"?album__id__exact={other.pk}", 1), (f"?event__id__exact={world.event.pk}&album__id__exact={other.pk}", 0),
+        ("?album__id__exact=x", 0), ("?visibility=x", 0),
+    ):
+        assert client.get(listing(Photo, query)).context["cl"].result_count == count, query
+    client.post(op(world.event, "close"))
+    quiet = User.objects.create_user("quiet@example.com", PASSWORD, display_name="静かな人")
+    page = client.get(listing(AuditLog, f"?actor_user__id__exact={quiet.pk}"))
+    assert page.context["cl"].result_count == 0 and "静かな人" in body(page)
+
+
+# --- 日付 ---
+
+@pytest.mark.parametrize("day", ["2030/01/10", "2030年1月10日", "2030-01-10"])
+def test_japanese_dates(staff, shop, day):
+    data = {
+        "name": "音楽会", "price_list": shop.prices.pk, "shot_on": day, "sales_end_at_0": day, "sales_end_at_1": "23:59",
+        "purge_after_0": "2030年3月1日", "purge_after_1": "00:00", "albums-TOTAL_FORMS": 0, "albums-INITIAL_FORMS": 0,
+    }
+    add = reverse("admin:catalog_event_add")
+    assert body(staff.get(add)).count("例: 2027/01/20") == 3
+    response = staff.post(add, data)
+    assert response.status_code == 302, response.context["errors"]
+    event = Event.objects.get(name="音楽会")
+    assert f"{timezone.localtime(event.sales_end_at):%Y%m%d %H%M} {event.shot_on}" == "20300110 2359 2030-01-10"
+    assert "2027/01/20 の形で" in body(staff.post(add, data | {"sales_end_at_0": "1月"}))
+    album = shop.album(event, photos=0)
+    shop.code(album)
+    code = AccessCode.objects.get()
+    assert "例: 2027/01/20" in body(staff.get(change(code)))
+    staff.post(change(code), {"label": "", "expires_at_0": day, "expires_at_1": "12:00"})
+    code.refresh_from_db()
+    assert f"{timezone.localtime(code.expires_at):%Y%m%d}" == "20300110"
+
+
+# --- 次にすること ---
+
+def test_missing_album_is_guided(staff, shop):
+    event = shop.event(status="draft")
+
+    def fix():
+        return staff.get(change(event)).context["blockers"][0]["fix"]
+
+    assert fix() == ("アルバムを追加する", "#albums-group")
+    album = shop.album(event, photos=0)
+    assert fix() == ("写真を送る", f"{reverse('backoffice_upload')}?album={album.pk}")
+    photo = shop.photo(album, "hidden")
+    assert fix()[0] == "写真を公開する"
+    assert 'id="albums-group"' in body(staff.get(change(event)))
+    page = body(staff.post(op(photo, "publish"), follow=True))
+    assert "「販売を始める」を押すと" in page and f'href="{change(event)}"' in page
+
+
+def test_album_with_records_explains_why_it_stays(staff, shop):
+    event = shop.event(status="draft")
+    album = shop.album(event)
+    shop.code(album)
+    code_only = shop.album(event, "2年生", photos=0)
+    shop.code(code_only)
+    page = staff.post(change(event), {
+        "name": event.name, "price_list": shop.prices.pk, "sales_end_at_0": "2030/01/10", "sales_end_at_1": "23:59",
+        "purge_after_0": "2030/03/01", "purge_after_1": "00:00", "albums-TOTAL_FORMS": 2, "albums-INITIAL_FORMS": 2,
+        "albums-0-id": album.pk, "albums-0-event": event.pk, "albums-0-name": "1年生", "albums-0-sort_order": 0,
+        "albums-0-DELETE": "on",
+        "albums-1-id": code_only.pk, "albums-1-event": event.pk, "albums-1-name": "2年生", "albums-1-sort_order": 0,
+        "albums-1-DELETE": "on",
+    })
+    html = body(page)
+    assert page.status_code == 200 and event.albums.count() == 2
+    assert "「1年生」には写真3枚とアクセスコード1件があるため、消せません" in html and "非公開にしてください" in html
+    assert "「2年生」にはアクセスコード1件があるため" in html and "object (" not in html
+
+
+def test_stopping_the_product_of_a_live_event_needs_a_check(world, client):
+    prices, product = world.shop.prices, world.shop.product
+    data = {
+        "name": "標準", "products-TOTAL_FORMS": 1, "products-INITIAL_FORMS": 1, "products-0-id": product.pk,
+        "products-0-price_list": prices.pk, "products-0-name": product.name, "products-0-price": 330,
+    }
+    page = client.post(change(prices), data)
+    product.refresh_from_db()
+    assert page.status_code == 200 and product.is_active
+    assert "秋の運動会" in body(page) and 'name="confirm_stop"' in body(page)
+    assert "販売中なのに買えないイベント" not in body(client.get(HOME))
+    assert client.post(change(prices), data | {"confirm_stop": 1}).status_code == 302
+    product.refresh_from_db()
+    assert not product.is_active and "販売中なのに買えないイベント" in body(client.get(HOME))
+    page = client.get(listing(Event, "?check=unsellable"))
+    assert page.context["cl"].result_count == 1
+    assert "写真を買えません" in body(client.get(change(world.event)))
+
+
+def test_used_product_explains_why_it_stays(world, client):
+    prices, product = world.shop.prices, world.shop.product
+    Event.objects.update(status="closed")
+    page = client.post(change(prices), {
+        "name": "標準", "products-TOTAL_FORMS": 1, "products-INITIAL_FORMS": 1, "products-0-id": product.pk,
+        "products-0-price_list": prices.pk, "products-0-name": product.name, "products-0-price": 330,
+        "products-0-DELETE": "on",
+    })
+    assert page.status_code == 200 and "注文で使われているため、消せません" in body(page)
+
+
+def test_dashboard_shows_events_near_and_past_the_purge(staff, shop):
+    now = timezone.now()
+    names = {"もうすぐ": 3, "過ぎた": -1, "まだ先": 30}
+    for name, days in names.items():
+        Event.objects.filter(pk=shop.event(name, status="closed").pk).update(
+            sales_end_at=now - timedelta(days=40), purge_after=now + timedelta(days=days))
+    Event.objects.filter(pk=shop.event("済み", status="purged").pk).update(
+        sales_end_at=now - timedelta(days=40), purge_after=now - timedelta(days=9))
+    page = body(staff.get(HOME))
+    assert "保存期限が7日以内" in page and "写真の削除を待っている" in page
+    for key, name in (("purge_soon", "もうすぐ"), ("purge_waiting", "過ぎた")):
+        rows = staff.get(listing(Event, f"?check={key}")).context["cl"].result_list
+        assert [e.name for e in rows] == [name]
+        assert "保存期限" in body(staff.get(change(rows[0])))
+
+
+def test_waiting_purge_says_why(world, client):
+    now = timezone.now()
+    Event.objects.update(status="closed", sales_end_at=now - timedelta(days=2), purge_after=now - timedelta(days=1))
+    assert "ダウンロードの期限が残っている注文があります。終わるまで" in body(client.get(change(world.event)))
+
+
+# --- 延長 ---
+
+def test_short_extension_changes_nothing(world, client):
+    order = world.order
+    grant = order.items.first().grant
+    end = f"{timezone.localtime(grant.expires_at):%Y/%m/%d %H:%M}"
+    page = body(client.get(op(order, "extend")))
+    assert end in page and "今日から30日後" in page and "今日から数えます" in page
+    after = body(client.post(op(order, "extend"), {"days": 5}, follow=True))
+    grant.refresh_from_db()
+    assert "変えていません" in after and end in after and "延ばしました" not in after
+    assert f"{timezone.localtime(grant.expires_at):%Y/%m/%d %H:%M}" == end
+    assert not logged("order_downloads_extended").exists()
+    type(grant).objects.update(used_count=3)
+    after = body(client.post(op(order, "extend"), {"days": 5, "reset_count": "on"}, follow=True))
+    assert "0に戻しました" in after and "変えていません" in after
+    assert logged("order_downloads_extended").get().detail == {"reset_count": True}
+
+
+# --- 返事 ---
+
+@pytest.mark.parametrize(("contact", "mailto"), [("p@example.com", True), ("03-1111-2222", False), (None, False)])
+def test_requester_should_get_a_reply(world, client, contact, mailto):
+    req = world.request
+    DeletionRequest.objects.update(contact=contact)
+    assert "返事をしてください" not in body(client.get(change(req)))
+    page = body(client.post(op(req, "hide_photo"), follow=True))
+    assert ("依頼した人へ返事をしてください" in page) == bool(contact)
+    assert ('href="mailto:p@example.com?subject=' in page) == mailto
+    if contact:
+        assert contact not in str(list(AuditLog.objects.values_list("detail", flat=True)))
+
+
+# --- 公開ページの文面 ---
+
+def settings_data(site, **changes):
+    fields = [f.name for f in SiteSettings._meta.fields if f.editable and f.name not in ("created_at", "updated_at")]
+    return {f: getattr(site, f) or "" for f in fields} | changes
+
+
+def test_required_settings_stay_while_selling(staff, shop, site):
+    event = shop.event()
+    for name in SiteSettings.REQUIRED:
+        page = staff.post(change(site), settings_data(site, **{name: " "}))
+        assert page.status_code == 200 and "販売中のイベント（秋の運動会）があるため" in body(page), name
+    site.refresh_from_db()
+    assert not site.missing_fields()
+    Event.objects.filter(pk=event.pk).update(status="closed")
+    assert staff.post(change(site), settings_data(site, phone="")).status_code == 302
+
+
+def test_templates_must_be_filled(staff, shop, site):
+    texts = legal.templates(site)
+    page = body(staff.get(change(site)))
+    assert page.count('class="legal-template"') == 5 and "専門家に確認" in page
+    assert "削除・非公開のご依頼" in texts["privacy_text"] and site.email in texts["privacy_text"]
+    assert all(w in texts["about_text"] for w in ("商品と価格の目安", "ご購入の流れ", "クレジットカード"))
+    assert all(legal.blanks(t) for t in texts.values())
+    refused = staff.post(change(site), settings_data(site, **texts))
+    assert refused.status_code == 200 and body(refused).count("埋めていない所が") == 5
+    filled = {k: legal.BLANK.sub("記入済み", t) for k, t in texts.items()}
+    assert staff.post(change(site), settings_data(site, **filled)).status_code == 302
+    # 画面を通さずに入った埋め残しでも、販売は始められない
+    SiteSettings.objects.update(terms_text="【裁判所】")
+    event = shop.event(status="draft")
+    shop.album(event)
+    assert "埋めていない" in body(staff.post(op(event, "publish"), follow=True))
+    event.refresh_from_db()
+    assert event.status == "draft"
+
+
+def test_skipped_mail_is_not_a_failure(world, client):
+    """宛先の訂正などでわざと送らなかったメールは、要対応に数えず、やり直しもさせない。"""
+    mail = EmailMessage.objects.get(kind="order_paid")
+    EmailMessage.objects.update(status="failed", last_error=ADDRESS_CHANGED)
+    assert "送れなかったメール" not in body(client.get(HOME))
+    page = body(client.get(change(mail)))
+    assert "送らなかった" in page and ADDRESS_CHANGED in page and op(mail, "retry") not in page
+    assert client.get(listing(EmailMessage, "?status=failed")).context["cl"].result_count == 0
+    EmailMessage.objects.update(last_error="SMTPRecipientsRefused")
+    assert "送れなかったメール" in body(client.get(HOME))
+    assert "宛先が断られました" in body(client.get(listing(EmailMessage, "?status=failed")))
+
+
+# --- 内部の値を出さない ---
+
+def test_every_job_has_a_japanese_name():
+    from procrastinate.contrib.django import app
+
+    app.perform_import_paths()
+    assert [t for t in app.tasks if t not in JOBS] == []
+
+
+def test_internal_values_are_not_shown(world, client):
+    world.order.attention_reason = "photo_deleted"
+    world.order.save()
+    client.post(op(world.order, "resolve"))
+    AuditLog.objects.create(
+        actor_type="operator", action="access_codes_issued", target_type="album", target_id=str(world.album.pk),
+        detail={"albums": [str(world.album.pk)], "count": 1},
+    )
+    AuditLog.objects.create(actor_type="system", action="photo_hidden", target_type="photo", target_id="no-such-id")
+    page = body(client.get(listing(AuditLog)))
+    text = re.sub(r"<[^>]+>", " ", page.split('id="result_list"')[1])
+    assert "アルバム 秋の運動会 / 1年生" in text and "購入済みの写真が削除された" in text
+    assert f"注文 {world.order.number}" in text and "写真（今はありません）" in text
+    assert "photo_deleted" not in text and str(world.album.pk)[-8:] not in text
+    hooks = body(client.get(listing(WebhookEvent)))
+    table = hooks.split('id="result_list"')[1]
+    assert "返金の開始" in table and "通信できませんでした" in table and "Timeout" not in table
+    assert "Timeout" in body(client.get(change(WebhookEvent.objects.get())))
+    photo = world.album.photos.last()
+    client.post(op(photo, "delete_photo"))
+    detail = body(client.get(change(photo)))
+    assert "削除日時" in detail and "Deleted at" not in detail

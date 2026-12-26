@@ -1,8 +1,13 @@
 """イベントとアルバム（A03・A04）、写真（A06）、価格表（A09）、削除依頼（A12）。"""
 
+from datetime import timedelta
+from urllib.parse import quote
+
 from django import forms
 from django.contrib import admin, messages
-from django.db.models import Count, Q
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db.models import Count, Exists, OuterRef, Q
 from django.http import HttpResponseRedirect
 from django.utils import timezone
 from django.utils.html import format_html
@@ -10,13 +15,26 @@ from django.utils.html import format_html
 from photosales import workflows
 from photosales.catalog.models import Album, DeletionRequest, Event, Photo, PriceList, Product
 from photosales.core import storage
+from photosales.core.models import SiteSettings
+from photosales.delivery.models import DownloadGrant
 from photosales.imaging.services import requeue_photo
 from photosales.ordering.models import Order
 from photosales.ordering.services import active_items_with_photo
 
-from .operations import OperationError, OperatorAdmin, OperatorPermission, link, operation, record
+from . import legal
+from .filters import ChoiceFilter, RelatedFilter
+from .operations import (
+    OperationError,
+    OperatorAdmin,
+    OperatorPermission,
+    link,
+    operation,
+    record,
+    selling_step,
+)
 
 STOPPED = ("purging", "purged")
+SOON = timedelta(days=7)
 
 
 def photo_image(photo, size="thumb"):
@@ -31,9 +49,39 @@ def tag(number):
     return format_html('<span class="tag">{}</span>', number)
 
 
+def album_cell(album):
+    """アルバム名を主に、イベント名は下に小さく出す。長いイベント名で、右の列が画面の外に出ないようにする。"""
+    return format_html('{}<span class="cell-sub">{}</span>', album.name, album.event.name)
+
+
+class GuardedInline(OperatorPermission, admin.TabularInline):
+    """記録が残っていて消せない行は、理由と代わりの方法を伝える。"""
+
+    def refusal(self, obj):
+        """消せない理由。消せるなら空。"""
+        raise NotImplementedError
+
+    def get_formset(self, request, obj=None, **kwargs):
+        formset, inline = super().get_formset(request, obj, **kwargs), self
+
+        class Form(formset.form):
+            def hand_clean_DELETE(self):
+                """標準の文は内部の名前を並べるだけなので使わず、下のcleanで確かめる。"""
+
+        class FormSet(formset):
+            def clean(self):
+                super().clean()
+                reasons = [inline.refusal(f.instance) for f in self.initial_forms if self._should_delete_form(f)]
+                if any(reasons):
+                    raise ValidationError([r for r in reasons if r])
+
+        FormSet.form = Form
+        return FormSet
+
+
 # --- A03・A04 イベントとアルバム ---
 
-class AlbumInline(OperatorPermission, admin.TabularInline):
+class AlbumInline(GuardedInline):
     model = Album
     fields = ["name", "sort_order", "contents"]
     readonly_fields = ["contents"]
@@ -49,6 +97,18 @@ class AlbumInline(OperatorPermission, admin.TabularInline):
         alive = Count("photos", filter=~Q(photos__visibility="deleted"))
         return super().get_queryset(request).annotate(photo_count=alive)
 
+    def refusal(self, album):
+        photos, codes = album.photos.exclude(visibility="deleted").count(), album.access_codes.count()
+        kept = [
+            f"写真{photos}枚" if photos else "削除した写真の記録" if album.photos.exists() else "",
+            f"アクセスコード{codes}件" if codes else "",
+        ]
+        kept = "と".join(k for k in kept if k)
+        return kept and (
+            f"「{album.name}」には{kept}があるため、消せません。"
+            "見せたくない時は、中の写真を非公開にしてください。名前と並び順は変えられます。"
+        )
+
     @admin.display(description="写真")
     def contents(self, album):
         if not album or album._state.adding:
@@ -59,12 +119,77 @@ class AlbumInline(OperatorPermission, admin.TabularInline):
         return format_html('{}　<a href="{}">写真を送る</a>', row, upload) if upload else row
 
 
+def _unsellable(events):
+    active = Product.objects.filter(price_list=OuterRef("price_list"), kind="download", is_active=True)
+    visible = Photo.objects.filter(event=OuterRef("pk"), visibility="visible")
+    return events.on_sale().exclude(Exists(active) & Exists(visible))
+
+
+def _purge_soon(events):
+    now = timezone.now()
+    return events.exclude(status__in=STOPPED).filter(purge_after__gt=now, purge_after__lte=now + SOON)
+
+
+def _purge_waiting(events):
+    return events.exclude(status="purged").filter(Q(purge_after__lte=timezone.now()) | Q(status="purging"))
+
+
+# A02に出すもの。(表示, 絞り込み)
+EVENT_CHECKS = {
+    "unsellable": ("販売中なのに買えないイベント", _unsellable),
+    "purge_soon": ("保存期限が7日以内に来るイベント（写真を削除します）", _purge_soon),
+    "purge_waiting": ("保存期限を過ぎて、写真の削除を待っているイベント", _purge_waiting),
+}
+
+
+class EventCheckFilter(ChoiceFilter):
+    title, parameter_name = "確かめること", "check"
+    always_shown = True
+
+    def lookups(self, request, model_admin):
+        return [(key, text) for key, (text, _) in EVENT_CHECKS.items()]
+
+    def rows(self, queryset, value):
+        return EVENT_CHECKS[value][1](queryset)
+
+
+def purge_notices(event):
+    """保存期限が近い時と、過ぎても削除が終わらない時の説明。(文, リンクの文, URL)"""
+    if event.status == "purged":
+        return []
+    now, end = timezone.now(), timezone.localtime(event.purge_after)
+    if event.purge_after > now + SOON:
+        return []
+    if event.purge_after > now and event.status not in STOPPED:
+        return [(
+            f"保存期限は{end:%Y/%m/%d %H:%M}です。過ぎると、写真のファイルを原本も含めて削除します。残す時は、保存期限を延ばしてください。",
+            "保存期限を変える", "#id_purge_after_0",
+        )]
+    jobs = link("admin:procrastinate_procrastinatejob_changelist")
+    if event.status == "purging":
+        return [("写真のファイルを削除しています。長く終わらない時は、裏側の処理に失敗がないか確かめてください。", "ジョブを見る", jobs)]
+    waiting = []
+    if event.status == "draft":
+        waiting.append(("一度も販売していないイベントは、自動では削除しません。写真の一覧から削除してください。", "写真を開く",
+                        link("admin:catalog_photo_changelist", event__id__exact=event.pk)))
+    orders = link("admin:ordering_order_changelist", event__id__exact=event.pk)
+    last = DownloadGrant.objects.filter(
+        order_item__order__event=event, revoked_at=None, expires_at__gt=now
+    ).order_by("-expires_at").values_list("expires_at", flat=True).first()
+    until = f"最後のダウンロードの期限は{timezone.localtime(last):%Y/%m/%d %H:%M}です。" if last else ""
+    waiting += [
+        (f"{reason}。終わるまで、写真の削除を待っています。{until}", "注文を見る", orders)
+        for reason in workflows.purge_blockers(event)
+    ]
+    return waiting or [("保存期限を過ぎました。次の定期の処理で写真を削除します。1日たっても変わらない時は、ジョブを確かめてください。", "ジョブを見る", jobs)]
+
+
 @admin.register(Event)
 class EventAdmin(OperatorAdmin):
     can_add = can_change = True
     inlines = [AlbumInline]
     list_display = ["name", "state", "shot_on", "sales_end_at", "photo_count", "order_count"]
-    list_filter = ["status"]
+    list_filter = ["status", EventCheckFilter]
     search_fields = ["name"]
     operation_order = ["publish", "reopen", "unpublish", "close"]
     fieldsets = [
@@ -103,9 +228,15 @@ class EventAdmin(OperatorAdmin):
 
     def detail_context(self, request, event):
         pk = event.pk
-        blocked = workflows.publish_blockers(event) if event.status in ("draft", "closed") else []
+        blocked = self.blockers(event) if event.status in ("draft", "closed") else []
+        notices = purge_notices(event)
+        if _unsellable(Event.objects.filter(pk=pk)).exists():
+            notices += [
+                (f"販売中ですが、写真を買えません。{text}。", *(self.fix_for(event, text) or ("", None)))
+                for text in workflows.publish_blockers(event)
+            ]
         return {
-            "state": self.state(event),
+            "state": self.state(event), "notices": notices,
             "blockers": [{"text": text, "fix": self.fix_for(event, text)} for text in blocked],
             "related": [
                 ("写真", link("admin:catalog_photo_changelist", event__id__exact=pk)),
@@ -115,18 +246,38 @@ class EventAdmin(OperatorAdmin):
             ],
         }
 
+    def blockers(self, event):
+        left = legal.unfilled(SiteSettings.load())
+        reasons = workflows.publish_blockers(event)
+        return reasons + ([f"サイト設定に、埋めていない【　】があります: {'・'.join(left)}"] if left else [])
+
     def fix_for(self, event, text):
         """公開できない理由を直す画面。(文, URL)"""
+        album = event.albums.first()
+        if album is None:
+            photos = ("アルバムを追加する", "#albums-group")
+        elif event.photos.filter(visibility="hidden").exists():
+            photos = ("写真を公開する", link("admin:catalog_photo_changelist", event__id__exact=event.pk))
+        else:
+            photos = ("写真を送る", link("backoffice_upload", album=album.pk))
         fixes = [
-            ("公開中の写真", ("写真を公開する", link("admin:catalog_photo_changelist", event__id__exact=event.pk))),
+            ("公開中の写真", photos),
             ("価格表", ("価格表を開く", link("admin:catalog_pricelist_change", event.price_list_id))),
             ("販売終了", ("販売終了を変える", "#id_sales_end_at_0")),
             ("サイト設定", ("サイト設定を開く", link("admin:core_sitesettings_change", 1))),
         ]
         return next((fix for start, fix in fixes if text.startswith(start)), None)
 
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        event = form.instance
+        if event.is_on_sale and event.download_product is None:
+            messages.warning(request, "この価格表には販売中の商品がないため、写真を買えません。価格表を確かめてください。")
+
     def _change(self, request, event, new, done):
         old = event.status
+        if new == "published" and (reasons := self.blockers(event)):
+            raise OperationError("。".join(reasons))
         try:
             workflows.change_event_status(event, new)
         except workflows.PublishBlocked as exc:
@@ -157,25 +308,26 @@ class EventAdmin(OperatorAdmin):
 
 # --- A06 写真 ---
 
-class AlbumFilter(admin.SimpleListFilter):
+class AlbumFilter(ChoiceFilter):
     """選んだイベントの中のアルバムだけを並べる。"""
 
     title, parameter_name = "アルバム", "album__id__exact"
+    always_shown = True
 
     def lookups(self, request, model_admin):
         albums = Album.objects.select_related("event")
         event = request.GET.get("event__id__exact")
         try:
             rows = list(albums.filter(event=event) if event else albums.filter(pk=request.GET.get(self.parameter_name)))
-        except (ValueError, forms.ValidationError):
+        except (ValueError, ValidationError):
             rows = []
         return [(str(a.pk), a.name if event else str(a)) for a in rows]
 
-    def queryset(self, request, queryset):
-        return queryset.filter(album=self.value()) if self.value() else queryset
+    def rows(self, queryset, value):
+        return queryset.filter(album=value)
 
 
-class VisibilityFilter(admin.SimpleListFilter):
+class VisibilityFilter(ChoiceFilter):
     """削除済みは、選んだ時だけ出す。"""
 
     title, parameter_name = "公開", "visibility"
@@ -187,8 +339,11 @@ class VisibilityFilter(admin.SimpleListFilter):
         first, *rest = super().choices(changelist)
         return [first | {"display": "削除済み以外"}, *rest]
 
-    def queryset(self, request, queryset):
-        return queryset.filter(visibility=self.value()) if self.value() else queryset.exclude(visibility="deleted")
+    def default_rows(self, queryset):
+        return queryset.exclude(visibility="deleted")
+
+    def rows(self, queryset, value):
+        return queryset.filter(visibility=value)
 
 
 def paid_orders(photos):
@@ -213,7 +368,7 @@ class PhotoAdmin(OperatorAdmin):
     list_display = ["image", "number_tag", "album_name", "processing", "visibility_text", "taken_at"]
     list_display_links = ["image", "number_tag"]
     list_filter = [
-        ("event", admin.RelatedOnlyFieldListFilter), AlbumFilter, "processing_status", VisibilityFilter,
+        ("event", RelatedFilter), AlbumFilter, "processing_status", VisibilityFilter,
     ]
     list_select_related = ["album", "event"]
     search_fields = ["number"]
@@ -223,7 +378,7 @@ class PhotoAdmin(OperatorAdmin):
     list_link = ("写真を送る", "backoffice_upload")
     fields = [
         "event", "album", "processing", "visibility_text", "original_filename", "size", "taken_at",
-        "created_at", "deleted_at",
+        "created_at", "deleted",
     ]
     readonly_fields = fields
 
@@ -244,7 +399,11 @@ class PhotoAdmin(OperatorAdmin):
 
     @admin.display(description="アルバム", ordering="album__name")
     def album_name(self, photo):
-        return str(photo.album)
+        return album_cell(photo.album)
+
+    @admin.display(description="削除日時")
+    def deleted(self, photo):
+        return f"{timezone.localtime(photo.deleted_at):%Y/%m/%d %H:%M}" if photo.deleted_at else "なし"
 
     @admin.display(description="処理", ordering="processing_status")
     def processing(self, photo):
@@ -274,7 +433,7 @@ class PhotoAdmin(OperatorAdmin):
     @operation("公開する", when=lambda p: p.processing_status == "ready" and p.visibility == "hidden")
     def publish(self, request, photo, data):
         self._set_visible(request, photo, True)
-        return "公開しました。"
+        return format_html("写真を公開しました。{}", selling_step(photo.event))
 
     @operation("非公開にする", when=lambda p: p.visibility == "visible")
     def hide(self, request, photo, data):
@@ -318,6 +477,9 @@ class PhotoAdmin(OperatorAdmin):
     def publish_selected(self, request, queryset):
         rows = queryset.filter(processing_status="ready", visibility="hidden")
         self._each_of(request, queryset, rows, lambda p: self._set_visible(request, p, True), "公開しました")
+        for event in Event.objects.filter(photos__in=queryset.filter(visibility="visible")).distinct():
+            if step := selling_step(event):
+                messages.info(request, step)
 
     @admin.action(description="非公開にする")
     def hide_selected(self, request, queryset):
@@ -356,6 +518,23 @@ class ProductFormSet(forms.BaseInlineFormSet):
         rows = [f.cleaned_data for f in self.forms if getattr(f, "cleaned_data", None)]
         if sum(bool(r.get("is_active")) and not r.get("DELETE") for r in rows) > 1:
             raise forms.ValidationError("販売中の商品は1つだけにしてください")
+        self.check_stopping(any(r.get("is_active") and not r.get("DELETE") for r in rows))
+
+    def check_stopping(self, keeps_selling):
+        """販売中のイベントで買えなくなる時は、確かめてから保存する。"""
+        prices = self.instance
+        if keeps_selling or not prices.pk or not prices.products.filter(is_active=True).exists():
+            return
+        events = list(Event.objects.on_sale().filter(price_list=prices).values_list("name", flat=True))
+        if not events:
+            return
+        self.stopping = True  # 確かめる欄を出す
+        if not self.data.get("confirm_stop"):
+            names = "、".join(events[:3]) + (f" ほか{len(events) - 3}件" if len(events) > 3 else "")
+            raise forms.ValidationError(
+                f"販売中のイベント（{names}）で使っています。販売中の商品がなくなると、写真は見られますが、買えなくなります。"
+                "それでよければ、下の「買えなくなってもよい」を選んで、もう一度保存してください。まだ保存していません。"
+            )
 
     def save(self, commit=True):
         """販売中を入れ替える時に「1つだけ」の制約に当たらないよう、先に全部止めてから保存する。"""
@@ -367,7 +546,7 @@ class ProductFormSet(forms.BaseInlineFormSet):
         return super().save(commit)
 
 
-class ProductInline(OperatorPermission, admin.TabularInline):
+class ProductInline(GuardedInline):
     model = Product
     formset = ProductFormSet
     fields = ["name", "price", "is_active"]
@@ -375,9 +554,15 @@ class ProductInline(OperatorPermission, admin.TabularInline):
     min_num = 1
     can_add = can_change = can_delete = True
 
+    def refusal(self, product):
+        return product.orderitem_set.exists() and (
+            f"「{product.name}」は注文で使われているため、消せません。売るのをやめる時は、「販売中」を外してください。"
+        )
+
 
 @admin.register(PriceList)
 class PriceListAdmin(OperatorAdmin):
+    change_form_template = "backoffice/pricelist_form.html"
     can_add = can_change = True
     inlines = [ProductInline]
     list_display = ["name", "current", "events"]
@@ -426,7 +611,7 @@ class DeletionRequestAdmin(OperatorAdmin):
 
     @admin.display(description="アルバム")
     def place(self, req):
-        return str(req.photo.album)
+        return album_cell(req.photo.album)
 
     @admin.display(description="理由")
     def summary(self, req):
@@ -434,10 +619,24 @@ class DeletionRequestAdmin(OperatorAdmin):
 
     def detail_context(self, request, req):
         return {
-            "photo": req.photo, "image": photo_image(req.photo, "preview"),
+            "reply": self.reply(req), "photo": req.photo, "image": photo_image(req.photo, "preview"),
             "photo_url": link("admin:catalog_photo_change", req.photo_id),
             "orders": active_items_with_photo(req.photo, statuses=("paid", "refund_pending")).distinct(),
         }
+
+    def reply(self, req):
+        """対応した後に、返事をする相手。連絡先は、この画面のほか（記録やメッセージ）には出さない。"""
+        if req.status == "received" or not req.contact:
+            return None
+        try:
+            validate_email(req.contact)
+        except ValidationError:
+            return {"contact": req.contact}
+        subject = quote(f"写真の削除・非公開のご依頼について（写真 {req.photo.tag}）")
+        return {"contact": req.contact, "mailto": f"mailto:{quote(req.contact, safe='@+')}?subject={subject}"}
+
+    def _done(self, req, text):
+        return f"{text}依頼した人には、自動では知らせません。下の連絡先へ返事をしてください。" if req.contact else text
 
     def _close(self, request, req, status, how):
         workflows.close_deletion_request(req, status, request.user)
@@ -451,7 +650,7 @@ class DeletionRequestAdmin(OperatorAdmin):
         workflows.set_visibility(req.photo, False)
         record(request, "photo_hidden", req.photo)
         self._close(request, req, "done", "hidden")
-        return "写真を非公開にして、対応済みにしました。"
+        return self._done(req, "写真を非公開にして、対応済みにしました。")
 
     @operation(
         "写真を削除して対応済みにする", danger=True,
@@ -462,16 +661,16 @@ class DeletionRequestAdmin(OperatorAdmin):
         workflows.delete_photo(req.photo)
         record(request, "photo_deleted", req.photo)
         self._close(request, req, "done", "deleted")
-        return "写真を削除して、対応済みにしました。"
+        return self._done(req, "写真を削除して、対応済みにしました。")
 
     @operation("対応済みにする", when=lambda r: r.status == "received" and r.photo.visibility == "deleted")
     def close_only(self, request, req, data):
         self._close(request, req, "done", "already_deleted")
-        return "対応済みにしました。"
+        return self._done(req, "対応済みにしました。")
 
     @operation("却下する", when=lambda r: r.status == "received", danger=True, confirm=lambda r: [
         "写真は今のまま変わりません。", "依頼した人には自動で連絡しません。返事が必要な時は、連絡先へ直接お知らせください。",
     ])
     def reject(self, request, req, data):
         self._close(request, req, "rejected", "")
-        return "却下しました。"
+        return self._done(req, "却下しました。")

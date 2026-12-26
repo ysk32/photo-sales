@@ -5,4 +5,4 @@
 {% block object-tools-items %}{{ block.super }}{% endblock %}
 </ul>{% endif %}
 {% endblock %}
-{% block content %}{% if list_intro %}<p class="intro">{{ list_intro }}</p>{% endif %}{{ block.super }}{% endblock %}
+{% block content %}{% if showing %}<p class="callout showing">{% for kind, name in showing %}{{ kind }}「<strong>{{ name }}</strong>」{% if not forloop.last %}と{% endif %}{% endfor %}だけを表示しています。<a href="?">絞り込みを外す</a></p>{% endif %}{% if list_intro %}<p class="intro">{{ list_intro }}</p>{% endif %}{{ block.super }}{% endblock %}

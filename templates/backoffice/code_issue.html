@@ -22,9 +22,9 @@
 {% else %}<p>コードを発行できるイベントがありません。準備中か販売中で、販売終了日を過ぎていないイベントが対象です。</p>{% endif %}
 
 {% if event %}
-{% if event.status == "draft" %}<p class="tool-note">このイベントはまだ公開していません。コードの発行と印刷はできますが、イベントを公開するまで、購入者がコードを入れても使えません。</p>{% endif %}
+{% if event.status == "draft" %}<p class="tool-note">このイベントは準備中です。コードの発行と印刷はできますが、「販売を始める」までは、購入者がコードを入れても使えません。<a href="{% url 'admin:catalog_event_change' event.pk %}">イベントの画面を開く</a></p>{% endif %}
 {% if not site.email and not site.phone %}<p class="tool-note">サイト設定の問い合わせ先が空です。紙に連絡先が印刷されないので、先に入れてください。</p>{% endif %}
-{% if not has_albums and not form.errors %}<p>このイベントにはアルバムがありません。先にアルバムを追加してください。</p>{% else %}
+{% if not has_albums and not form.errors %}<p>このイベントにはアルバムがありません。<a href="{% url 'admin:catalog_event_change' event.pk %}#albums-group">アルバムを追加する</a></p>{% else %}
 <form method="post" class="tool-form" novalidate>
   {% csrf_token %}
   <input type="hidden" name="event" value="{{ event.pk }}"><input type="hidden" name="nonce" value="{{ nonce }}">

@@ -1,4 +1,6 @@
 {% extends "backoffice/change_form.html" %}
-{% block detail %}<div class="photo-stage">{{ image }}</div>
+{% block detail %}{% if reply %}<section class="callout" aria-labelledby="reply-title"><h2 id="reply-title">依頼した人へ返事をしてください</h2>
+<p>対応の結果は、自動では知らせません。連絡先: <strong>{{ reply.contact }}</strong></p>{% if reply.mailto %}<div class="operations"><a class="op" href="{{ reply.mailto }}">メールを書く</a></div>{% endif %}</section>{% endif %}
+<div class="photo-stage">{{ image }}</div>
 <p>今の写真の状態: {{ photo.get_visibility_display }}　<a href="{{ photo_url }}">写真の画面を開く</a></p>{% endblock %}
 {% block after_form %}{% if original %}<section class="module"><h2>この写真を購入済みの注文</h2>{% include "backoffice/_orders.html" %}</section>{% endif %}{% endblock %}

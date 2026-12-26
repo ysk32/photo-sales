@@ -1,0 +1,4 @@
+{% extends "backoffice/change_form.html" %}
+{% block after_related_objects %}{% for inline in inline_admin_formsets %}{% if inline.formset.stopping %}
+<div class="callout"><label class="check"><input type="checkbox" name="confirm_stop" value="1"> 販売中のイベントで、写真を買えなくなってもよい</label></div>
+{% endif %}{% endfor %}{% endblock %}

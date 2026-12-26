@@ -99,9 +99,13 @@ def operator(db):
 
 
 @pytest.fixture
-def run_jobs():
-    """溜まったジョブを、その場で全部動かす。transactional_db と一緒に使う。"""
+def run_jobs(transactional_db):
+    """溜まったジョブを、その場で全部動かす。"""
     from procrastinate.contrib.django import app
+
+    with connection.cursor() as c:  # ジョブの表はDjangoの後片付けの対象外なので、前の試験の残りを消す
+        c.execute("delete from procrastinate_jobs")
+        c.execute("delete from procrastinate_workers")
 
     def run():
         while True:

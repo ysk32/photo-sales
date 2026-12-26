@@ -4,8 +4,10 @@ from django import forms
 from django.contrib import admin
 from django.shortcuts import redirect
 
+from photosales.catalog.models import Event
 from photosales.core.models import SiteSettings
 
+from . import legal
 from .operations import OperatorAdmin, link
 
 MIN_CONTRAST = 4.5
@@ -32,6 +34,18 @@ class SiteSettingsForm(forms.ModelForm):
             if name in self.fields:
                 self.fields[name].label += "（販売に必須）"
 
+    def clean(self):
+        data = super().clean()
+        for name in legal.FIELDS:
+            if left := legal.blanks(data.get(name)):
+                self.add_error(name, f"埋めていない所が{len(left)}か所あります: {'、'.join(left)}")
+        empty = [n for n in SiteSettings.REQUIRED if n in data and not data[n].strip()]
+        selling = list(Event.objects.filter(status="published").values_list("name", flat=True)) if empty else []
+        for name in empty if selling else []:
+            rest = f" ほか{len(selling) - 1}件" if len(selling) > 1 else ""
+            self.add_error(name, f"販売中のイベント（{selling[0]}{rest}）があるため、空にできません")
+        return data
+
     def clean_brand_color(self):
         color = self.cleaned_data["brand_color"].upper()
         ratio = contrast_with_white(color)
@@ -47,6 +61,7 @@ class SiteSettingsForm(forms.ModelForm):
 
 @admin.register(SiteSettings)
 class SiteSettingsAdmin(OperatorAdmin):
+    change_form_template = "backoffice/settings_form.html"
     can_change = True
     form = SiteSettingsForm
     fieldsets = [
@@ -57,7 +72,8 @@ class SiteSettingsAdmin(OperatorAdmin):
             "透かしの文字は、これから処理する写真に入ります。すでにある写真は、非公開にしてから「見本を作り直す」で入れ直せます。"
             "期限と上限は、これからの注文に使います。"}),
         ("公開ページの文面", {"fields": [
-            "about_text", "tokushoho_text", "privacy_text", "terms_text", "refund_policy_text"]}),
+            "about_text", "tokushoho_text", "privacy_text", "terms_text", "refund_policy_text"],
+            "description": legal.NOTE}),
     ]
 
     def changelist_view(self, request, extra_context=None):
@@ -73,7 +89,7 @@ class SiteSettingsAdmin(OperatorAdmin):
         return redirect(self.change_url(obj))
 
     def detail_context(self, request, site):
-        return {"missing": site.missing_fields(), "related": [
+        return {"missing": site.missing_fields(), "legal_templates": legal.templates(site), "related": [
             ("サービスの案内", link("about")), ("特定商取引法に基づく表記", link("tokushoho")),
             ("プライバシーポリシー", link("privacy")), ("利用規約", link("terms")),
         ]}

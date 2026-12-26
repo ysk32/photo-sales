@@ -2,6 +2,6 @@
 {% block title %}ページが見つかりません{% endblock %}
 {% block band %}<h1>ページが見つかりません</h1>{% endblock %}
 {% block main %}
-<p>写真やページの公開が終わったか、アドレスが違います。</p>
-<p><a class="btn btn-secondary" href="{% url 'code_entry' %}">最初の画面へ</a></p>
+<p>写真やページの公開が終わったか、アドレスが違います。アクセスコードが新しくなった時も、前のコードの写真は開けません。</p>
+<p><a class="btn btn-secondary" href="{% url 'code_entry' %}">コードの入力・続きから見る</a></p>
 {% endblock %}

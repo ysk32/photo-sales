@@ -8,19 +8,28 @@ from urllib.parse import urlencode
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.helpers import ACTION_CHECKBOX_NAME
-from django.db import transaction
+from django.contrib.admin.widgets import AdminDateWidget, AdminSplitDateTime
+from django.db import models, transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import NoReverseMatch, path, reverse
+from django.utils.html import format_html
 
 from photosales.core import audit
 from photosales.core.transitions import InvalidTransition
+
+from .dates import DATE_HINT, DATETIME_HINT, DateField, DateTimeField
+from .filters import shown_only
 
 NOT_NOW = "今の状態では、この操作はできません。画面の表示が古くなっていたため、読み込み直しました。"
 
 
 class OperationError(Exception):
     """運営者に見せる理由。変更はすべて取り消す。"""
+
+
+class NothingChanged(OperationError):
+    """することがなかった。失敗ではないが、「できた」とも言わない。"""
 
 
 def operation(label, *, when=None, confirm=None, form=None, danger=False, new_tab=False):
@@ -49,6 +58,17 @@ def link(name, *args, **query):
     except NoReverseMatch:
         return None
     return f"{url}?{urlencode(query)}" if query else url
+
+
+def selling_step(event):
+    """写真を公開した後の、次にすること。イベントを販売していなければ、その画面へのリンクを出す。"""
+    label = {"draft": "販売を始める", "closed": "販売を再開する"}.get(event.status)
+    if not label:
+        return ""
+    return format_html(
+        '購入者にはまだ見えません。<a href="{}">「{}」の画面</a>で「{}」を押すと見えます。',
+        link("admin:catalog_event_change", event.pk), event.name, label,
+    )
 
 
 def record(request, action, target, **detail):
@@ -84,6 +104,17 @@ class OperatorAdmin(OperatorPermission, admin.ModelAdmin):
     actions_selection_counter = True
     list_intro = ""
     list_link = None  # (文, url名)
+    formfield_overrides = {
+        models.DateField: {"form_class": DateField, "widget": AdminDateWidget},
+        models.DateTimeField: {"form_class": DateTimeField, "widget": AdminSplitDateTime},
+    }
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        hint = {DateField: DATE_HINT, DateTimeField: DATETIME_HINT}.get(type(field))
+        if hint:
+            field.help_text = f"{field.help_text} {hint}".strip()
+        return field
 
     # --- 操作 ---
 
@@ -141,7 +172,8 @@ class OperatorAdmin(OperatorPermission, admin.ModelAdmin):
             with transaction.atomic():
                 result = getattr(self, spec["name"])(request, obj, data)
         except (OperationError, InvalidTransition) as exc:
-            messages.error(request, str(exc) if isinstance(exc, OperationError) else NOT_NOW)
+            level = messages.WARNING if isinstance(exc, NothingChanged) else messages.ERROR
+            messages.add_message(request, level, str(exc) if isinstance(exc, OperationError) else NOT_NOW)
             return redirect(self.change_url(obj))
         if isinstance(result, HttpResponse):
             return result
@@ -203,7 +235,17 @@ class OperatorAdmin(OperatorPermission, admin.ModelAdmin):
     def changelist_view(self, request, extra_context=None):
         text, name = self.list_link or ("", None)
         extra = {"title": self.opts.verbose_name_plural, "list_intro": self.list_intro, "list_link": {"text": text, "url": link(name)} if name else None}
-        return super().changelist_view(request, {**extra, **(extra_context or {})})
+        if "e" in request.GET:
+            messages.warning(request, "絞り込みの指定を読み取れなかったため、絞り込まずに表示しています。")
+        response = super().changelist_view(request, {**extra, **(extra_context or {})})
+        context = getattr(response, "context_data", None) or {}
+        if "cl" in context:
+            context["showing"] = self.showing(request, context["cl"])
+        return response
+
+    def showing(self, request, changelist):
+        """絞り込みを画面の上に文で出す。[(種類, 名前)]"""
+        return shown_only(changelist)
 
     # --- 記録。標準の履歴ではなく、操作記録（A16）にまとめる ---
 

@@ -13,6 +13,7 @@ from django.db.models import Count, Max
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.html import format_html
 from django.views.decorators.http import require_GET, require_POST
 
 from photosales import workflows
@@ -24,6 +25,7 @@ from photosales.imaging.services import requeue_photo
 from photosales.imaging.tasks import process_photo
 
 from .access import operator_required
+from .operations import selling_step
 
 START_LIMIT = 100  # 1回のAPIで受ける枚数。クライアントが分割して送る
 REVIEW_LIMIT = 300  # 確認の一覧に1度に出す枚数
@@ -131,6 +133,7 @@ def upload(request):
     context = {
         **admin.site.each_context(request), "title": "写真のアップロード", "album": album,
         "albums": _albums().order_by("-event__created_at", "event_id", "sort_order", "id"),
+        "no_albums": Event.objects.filter(status__in=OPEN_STATUSES, albums=None).order_by("-created_at"),
         "not_found": bool(asked) and album is None,
         "max_mb": settings.UPLOAD_MAX_BYTES // (1024 * 1024), "max_bytes": settings.UPLOAD_MAX_BYTES,
         "start_limit": START_LIMIT,
@@ -144,7 +147,7 @@ def upload(request):
         more = album.photos.filter(processing_status="ready", visibility="hidden", number__gt=last).exists()
         failures = album.photos.filter(processing_status__in=["failed", "rejected"]).exclude(visibility="deleted")
         context |= {
-            "counts": counts, "waiting": counts["queued"] + counts["processing"], "review": review,
+            "next_step": selling_step(album.event), "counts": counts, "waiting": counts["queued"] + counts["processing"], "review": review,
             "after": after, "next_after": last if more else None, "cautions": sum(bool(p.caution) for p in review),
             "failures": failures[:FAILURE_LIMIT], "failure_count": counts["failed"] + counts["rejected"],
         }
@@ -179,7 +182,7 @@ def publish(request):
                 detail={"count": len(numbers), "numbers": sorted(numbers)},
             )
     if numbers:
-        messages.success(request, f"{len(numbers)}枚を公開しました。")
+        messages.success(request, format_html("{}枚を公開しました。{}", len(numbers), selling_step(album.event)))
     else:
         messages.warning(request, "公開する写真を選んでください。")
     return _back(album)

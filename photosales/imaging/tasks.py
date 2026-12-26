@@ -32,12 +32,17 @@ def purge_photo_files(photo_id):
 @app.task(name="requeue_stuck_photos", queueing_lock="requeue_stuck_photos")
 def requeue_stuck_photos(timestamp=None):
     """処理中のまま15分たった写真を、処理待ちに戻す（ワーカーが途中で落ちた時）。"""
+    from .services import MAX_ATTEMPTS
+
     limit = timezone.now() - timedelta(minutes=15)
     for photo in Photo.objects.filter(processing_status="processing", processing_started_at__lt=limit):
+        # 処理のたびにワーカーを落とす写真を、いつまでも繰り返さない
+        again = photo.attempts < MAX_ATTEMPTS
+        values = {"processing_status": "queued"} if again else {"processing_status": "failed", "error_code": "stopped"}
         changed = Photo.objects.filter(
             pk=photo.pk, processing_status="processing", processing_started_at=photo.processing_started_at
-        ).update(processing_status="queued")
-        if changed:
+        ).update(**values)
+        if changed and again:
             process_photo.defer(photo_id=str(photo.pk))
 
 

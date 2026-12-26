@@ -2,13 +2,13 @@
 
 .cart-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .cart-line p { margin-top: 6px; }
+.photo-rows :is(a, button) { scroll-margin: 16px 0 180px; } /* 下の帯に隠さない */
 .cart-remove { min-width: 64px; }
 .photo-rows .photo-row:first-child { padding-top: 0; }
 .photo-row .mat-empty { border: 1px dashed var(--line); }
 .btn-save { width: 104px; }
 .dock-stack { max-width: calc(var(--page) - 2 * var(--gutter)); flex-direction: column; align-items: stretch; gap: 10px; }
 .notice p { margin-top: 2px; }
-.poll-idle { position: absolute; }
 .lead { font-size: 20px; font-weight: 700; }
 .inline-target { display: inline-block; padding: 10px 0; }
 [autofocus]:focus { outline: none; box-shadow: none; }
@@ -22,7 +22,7 @@ details .thumbs { margin-top: 8px; }
 .bullets li + li { margin-top: 8px; }
 
 .confirm-form { display: flex; flex-direction: column; gap: 24px; }
-.error:empty, .save-status:empty { display: none; }
+.error:empty { display: none; }
 .choices { margin: 0; padding: 0; border: 0; }
 .choices legend { padding: 0; color: var(--error); font-weight: 700; font-size: 15px; }
 .choices label { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
@@ -31,4 +31,5 @@ details .thumbs { margin-top: 8px; }
 
 .guide { background: var(--mat); padding: 4px 14px; font-size: 15px; }
 .guide p { padding-bottom: 10px; }
-.save-status { padding-top: 12px; font-size: 15px; }
+.saved { font-size: 15px; font-weight: 700; }
+@media (max-width: 374px) { .btn-save { width: 84px; } .saved { word-break: keep-all; } }

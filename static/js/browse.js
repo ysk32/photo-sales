@@ -36,14 +36,13 @@
     if (e.persisted && document.querySelector("[data-refresh-on-back]")) location.reload();
   });
 
-  // 選べなかった時の知らせ
+  // 選べなかった時の知らせ。下に固定した帯に出すので、見ている位置は動かさない
   const failed = (e) => {
     const box = $("select-error");
     if (!box) return;
     box.textContent = e.detail.xhr?.status === 404
       ? "この写真の公開は終わりました。ページを読み込み直してください。"
       : "通信できず、選択を変えられませんでした。もう一度押してください。";
-    box.scrollIntoView({ block: "center" });
   };
   document.addEventListener("htmx:responseError", failed);
   document.addEventListener("htmx:sendError", failed);

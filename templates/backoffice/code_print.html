@@ -12,8 +12,9 @@
 <div class="tool" id="slips">
   <div class="tool-print-head">
     <p class="tool-note"><strong>この画面を閉じると、コードは二度と表示できません。</strong>今すぐ印刷するか、印刷の画面でPDFに保存してください。</p>
-    {% if event.status == "draft" %}<p class="tool-note">イベントを公開するまで、このコードは使えません。配る前に公開してください。</p>{% endif %}
+    {% if event.status == "draft" %}<p class="tool-note">イベントの販売を始めるまで、このコードは使えません。配る前に、<a href="{% url 'admin:catalog_event_change' event.pk %}" target="_blank" rel="noopener">イベントの画面</a>で「販売を始める」を押してください。</p>{% endif %}
     <p>{{ event.name }}のコードを{{ count }}枚発行しました（A4で{{ sheets|length }}ページ{% if label %}、用途「{{ label }}」{% endif %}）。</p>
+    <p>管理番号: <strong>{{ numbers }}</strong>。紙の右下にも印刷します。後で失効や再発行をする時は、<a href="{% url 'admin:access_accesscode_changelist' %}?q={{ numbers|urlencode }}" target="_blank" rel="noopener">コードの一覧</a>をこの番号で探してください。</p>
     <div class="tool-actions" id="print-actions" hidden>
       <button class="tool-btn tool-btn-main" type="button" id="print">印刷する</button>
       <button class="tool-btn" type="button" id="printed" hidden>紙かPDFを確認した</button>
@@ -35,6 +36,7 @@
       <div class="slip-foot">
         <p><strong>{% if expires_at %}コードの期限 {{ expires_at|date:"Y年n月j日(D) H:i" }}{% else %}販売終了 {{ event.sales_end_at|date:"Y年n月j日(D) H:i" }}{% endif %}</strong></p>
         <p>問い合わせ {{ site.seller_name }} {{ site.email }} {{ site.phone }}</p>
+        <p class="slip-number">管理番号 {{ s.number }}</p>
       </div>
     </section>{% endfor %}
   </div>{% endfor %}

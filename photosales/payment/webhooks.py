@@ -22,6 +22,22 @@ HANDLED = {
 }
 
 
+def _read(event):
+    """使う項目だけを取り出す。(種類, 本番か, 通知のID, 対象のID)。足りない・型が違う時はValueError。"""
+    try:
+        kind, livemode = event["type"], event["livemode"]
+        if not (isinstance(kind, str) and isinstance(livemode, bool)):
+            raise ValueError
+        if kind not in HANDLED:
+            return kind, livemode, None, None
+        ids = event["id"], event["data"]["object"]["id"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError from exc
+    if not all(isinstance(i, str) and 0 < len(i) <= 255 for i in ids):
+        raise ValueError
+    return kind, livemode, *ids
+
+
 @csrf_exempt
 @require_POST
 def stripe_webhook(request):
@@ -32,20 +48,16 @@ def stripe_webhook(request):
             settings.STRIPE_WEBHOOK_SECRET,
             tolerance=300,
         )
-        event = json.loads(request.body)
+        kind, livemode, event_id, object_id = _read(json.loads(request.body))
     except (ValueError, stripe.SignatureVerificationError):
         return HttpResponse(status=400)
-    if event["livemode"] != settings.STRIPE_LIVEMODE or event["type"] not in HANDLED:
+    if livemode != settings.STRIPE_LIVEMODE or kind not in HANDLED:
         return HttpResponse(status=200)
     # 通知の保存と処理ジョブの登録も、両方起きるか両方起きないかにする
     with transaction.atomic():
         row, created = WebhookEvent.objects.get_or_create(
-            provider_event_id=event["id"],
-            defaults={
-                "type": event["type"],
-                "object_id": event["data"]["object"]["id"],
-                "livemode": event["livemode"],
-            },
+            provider_event_id=event_id,
+            defaults={"type": kind, "object_id": object_id, "livemode": livemode},
         )
         if created:
             process_webhook.defer(event_id=row.pk)
