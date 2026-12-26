@@ -1,0 +1,105 @@
+/* 運営者の専用画面（A05・A08）。色は管理画面の変数を使い、明暗の切り替えに従う。 */
+
+.tool { max-width: 1080px; font-size: 0.9375rem; line-height: 1.7; }
+.tool p { margin: 0 0 12px; font-size: inherit; line-height: inherit; }
+.tool h2 { margin: 0 0 14px; font-size: 1.125rem; font-weight: 700; color: var(--body-loud-color); }
+.tool h3 { margin: 24px 0 10px; font-size: 1rem; font-weight: 700; color: var(--body-fg); }
+.tool a:not(.tool-btn) { text-decoration: underline; text-underline-offset: 3px; }
+.tool [hidden] { display: none !important; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tool :focus-visible, .tool .visually-hidden:focus-visible + label { outline: 3px solid var(--body-loud-color); outline-offset: 2px; }
+
+.tool-section { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--border-color); }
+.tool-quiet { color: var(--body-quiet-color); }
+.tool .tool-note { background: var(--message-warning-bg); color: var(--body-fg); padding: 12px 14px; margin: 0 0 14px; }
+.tool-note strong { display: block; }
+.tool-note ul { margin: 6px 0; padding: 0; max-height: 220px; overflow: auto; }
+.tool-note li { list-style: none; overflow-wrap: anywhere; }
+.tool .tool-error { color: var(--error-fg); font-weight: 700; }
+.tool-live:empty { display: none; }
+
+/* ボタン */
+.tool .tool-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 6px 18px; border: 1px solid var(--button-bg); border-radius: 4px; background: var(--body-bg); color: var(--body-loud-color); font: inherit; font-weight: 700; line-height: 1.4; text-align: center; text-decoration: none; cursor: pointer; }
+.tool .tool-btn:hover { background: var(--selected-bg); }
+.tool .tool-btn-main { background: var(--default-button-bg); border-color: var(--default-button-bg); color: var(--button-fg); }
+.tool .tool-btn-main:hover { background: var(--default-button-hover-bg); }
+.tool .tool-btn-quiet { border-color: var(--border-color); font-weight: 400; }
+.tool-actions { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 14px 0; }
+.tool-link { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* 入力 */
+.tool-pick > label, .tool-field > label, .tool-checks legend { display: block; margin-bottom: 6px; padding: 0; font-size: inherit; font-weight: 700; color: var(--body-loud-color); }
+.tool-pick-row { display: flex; gap: 10px; max-width: 640px; }
+.tool-pick select { flex: 1; min-width: 0; }
+.tool select, .tool-field input { width: 100%; min-height: 44px; height: auto; margin: 0; padding: 8px 10px; border: 1px solid var(--body-quiet-color); border-radius: 4px; background: var(--body-bg); color: var(--body-fg); font-size: 1rem; box-sizing: border-box; }
+.tool-form { max-width: 640px; margin-top: 24px; }
+.tool-field { margin-bottom: 18px; }
+.tool-field input[type="number"], .tool-field input[type="date"] { width: 180px; }
+.tool-field p { margin: 6px 0 0; }
+.tool-checks { margin: 0 0 18px; padding: 0; border: 0; min-width: 0; }
+.tool-checks label { display: flex; align-items: center; gap: 10px; width: auto; min-height: 44px; padding: 0 4px; border-bottom: 1px solid var(--hairline-color); overflow-wrap: anywhere; }
+.tool input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex-shrink: 0; }
+
+/* 送信 */
+.tool-drop { padding: 24px 16px; border: 2px dashed var(--border-color); background: var(--darkened-bg); text-align: center; margin-bottom: 14px; }
+.tool-drop.is-over { border-color: var(--body-loud-color); background: var(--selected-bg); }
+.tool-drop p { margin: 10px 0 0; }
+.tool .tool-figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-variant-numeric: tabular-nums; }
+.tool-figure strong { font-size: 1.75rem; line-height: 1.3; }
+.tool progress { display: block; width: 100%; height: 14px; margin-bottom: 12px; accent-color: var(--default-button-bg); }
+
+/* 結果 */
+.tool-counts { display: flex; flex-wrap: wrap; gap: 8px 36px; margin: 0 0 14px; }
+.tool-counts div { display: flex; align-items: baseline; gap: 8px; }
+.tool-counts dt { color: var(--body-quiet-color); font-weight: 400; }
+.tool-counts dd { margin: 0; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tool-counts .is-bad dd { color: var(--error-fg); }
+.tool-tag { display: inline-block; background: #ffd23f; color: #1c2321; font-weight: 700; line-height: 1; padding: 5px 6px; border-radius: 2px; font-variant-numeric: tabular-nums; }
+.tool-table { max-height: 320px; overflow: auto; margin-bottom: 12px; }
+.tool-table table { width: 100%; }
+.tool-table td { overflow-wrap: anywhere; font-size: inherit; vertical-align: middle; }
+.tool ul.tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 14px; margin: 0; padding: 0; }
+.tool-grid li { list-style: none; min-width: 0; font-size: 0.875rem; }
+.tool-thumb { display: block; aspect-ratio: 1; background: var(--darkened-bg); }
+.tool-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.tool-grid label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.tool-file { display: block; color: var(--body-quiet-color); overflow-wrap: anywhere; line-height: 1.4; }
+.tool-caution { display: block; color: var(--error-fg); line-height: 1.4; margin-top: 2px; }
+.tool-dock { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 18px; padding: 10px 0; background: var(--body-bg); border-top: 1px solid var(--border-color); }
+.tool-dock p { margin: 0; }
+
+/* 配布用紙。A4に2列×4段。紙なので、画面の明暗に関係なく白地に黒 */
+.slip-sheet { display: grid; grid-template-columns: repeat(2, 97mm); width: 194mm; margin: 0 0 24px; background: #fff; }
+.slip { box-sizing: border-box; height: 70mm; padding: 5mm; border: 1px dashed #8a8a8a; margin: 0 -1px -1px 0; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; color: #000; font: 9pt/1.45 "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif; overflow-wrap: anywhere; }
+.tool .slip p { margin: 0; }
+.tool .slip h2 { margin: 0; font-size: 12pt; line-height: 1.3; color: #000; background: none; padding: 0; }
+.slip h2, .slip-head p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.slip-main { display: flex; align-items: center; gap: 3mm; }
+.slip-qr { width: 30mm; height: 30mm; flex-shrink: 0; margin-left: -3mm; }
+.slip-qr svg { display: block; width: 100%; height: 100%; }
+.slip-text { min-width: 0; }
+.slip-label { font-size: 8pt; }
+.tool .slip-code { font: 700 17pt/1.25 "BIZ UDGothic", Consolas, Menlo, monospace; white-space: nowrap; margin-bottom: 1mm; }
+.slip-text p:last-child, .slip-foot { font-size: 8pt; }
+.slip-foot strong { font-size: 9.5pt; }
+
+@media (max-width: 767px) {
+  .tool-pick-row { flex-direction: column; }
+  .tool-form .tool-btn-main, #chosen .tool-btn, .tool-dock .tool-btn { width: 100%; }
+  .tool ul.tool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media screen and (max-width: 860px) {
+  /* 画面では1列に。紙の大きさは変えない */
+  .slip-sheet { grid-template-columns: minmax(0, 97mm); width: auto; margin-bottom: 0; background: none; }
+  .slip { height: auto; min-height: 70mm; gap: 3mm; margin: 0 0 -1px; background: #fff; }
+}
+
+@page { size: A4 portrait; margin: 8mm; }
+@media print {
+  .is-slips, .is-slips #container, .is-slips .main, .is-slips .content, .is-slips #content, .is-slips .tool { display: block !important; position: static; width: auto; min-width: 0; max-width: none; height: auto; margin: 0; padding: 0; overflow: visible; background: #fff; }
+  html:has(.is-slips) { height: auto; background: #fff; }
+  .is-slips :is(#header, #nav-sidebar, #toggle-nav-sidebar, #footer, .base-svgs, .skip-to-content-link, .messagelist, .titles-and-tools, .tool-print-head), .is-slips nav { display: none !important; }
+  .slip-sheet { margin: 0; break-after: page; break-inside: avoid; }
+  .slip-sheet:last-child { break-after: auto; }
+  .slip { break-inside: avoid; }
+}

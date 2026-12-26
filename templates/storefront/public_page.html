@@ -1,0 +1,18 @@
+{% extends "storefront/browse_base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block band %}<a class="back" href="{% url 'code_entry' %}">最初の画面へ</a><h1>{{ title }}</h1>{% endblock %}
+{% block main %}
+{% if page == "tokushoho" %}<dl class="facts">
+<div><dt>販売業者</dt><dd>{{ site.seller_name }}</dd></div>
+<div><dt>運営責任者</dt><dd>{{ site.representative }}</dd></div>
+<div><dt>所在地</dt><dd>{{ site.address }}</dd></div>
+<div><dt>電話番号</dt><dd><a href="tel:{{ site.phone }}">{{ site.phone }}</a></dd></div>
+<div><dt>メール</dt><dd><a href="mailto:{{ site.email }}">{{ site.email }}</a></dd></div>
+{% if site.invoice_number %}<div><dt>登録番号</dt><dd>{{ site.invoice_number }}</dd></div>{% endif %}
+</dl>{% endif %}
+{% if text %}<div class="prose">{{ text }}</div>{% else %}<p>内容を準備しています。</p>{% endif %}
+{% if page == "about" %}<section class="stack-small" id="contact"><h2>お問い合わせ</h2>
+<p>ご注文については注文番号を、写真については写真番号を添えてください。</p>{% include "includes/contact.html" %}</section>
+{% elif page == "privacy" %}<section class="stack-small" id="deletion"><h2>写真の削除・非公開を依頼する</h2>
+<p>販売の終了後も受け付けています。イベント名と写真番号がわかれば添えてください。</p>{% include "includes/contact.html" %}</section>{% endif %}
+{% endblock %}

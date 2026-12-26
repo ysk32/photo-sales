@@ -1,0 +1,24 @@
+{% load humanize %}{% autoescape off %}写真を保存するリンクをお送りします（注文番号 {{ order.number }}）
+
+{{ order.event.name }}の写真のリンクを、新しくしてお送りします。
+
+{{ link }}
+
+前にお送りしたリンクは使えなくなりました。今後は上のリンクをお使いください。
+{% if grant %}
+保存の期限: {{ grant.expires_at|date:"Y年n月j日（D）H:i" }}まで
+保存の回数: 写真1枚につき{{ grant.max_count }}回まで
+{% endif %}
+このリンクを知っている人は、だれでも写真を保存できます。ほかの人に転送しないでください。
+
+■ 注文の内容
+注文番号: {{ order.number }}
+枚数: {{ items|length }}枚
+お支払い: {{ order.total|intcomma }}円（税込）
+
+■ お問い合わせ
+{{ site.seller_name }}
+メール: {{ site.email }}{% if site.phone %}
+電話: {{ site.phone }}{% endif %}
+注文番号を添えてご連絡ください。
+{% endautoescape %}

@@ -1,0 +1,11 @@
+{% extends "account/_page.html" %}
+{% block title %}復旧コード{% endblock %}
+{% block heading %}復旧コード{% endblock %}
+{% block account %}
+<p>認証アプリを使えなくなった時に、確認コードの代わりに入力します。1個につき1回だけ使えます。印刷するか、スマートフォンとは別の場所に保管してください。</p>
+{% if can_view_codes and unused_codes %}<ul class="recovery-codes" aria-label="使っていない復旧コード">{% for code in unused_codes %}<li><code>{{ code }}</code></li>{% endfor %}</ul>
+{% else %}<p class="notice">使える復旧コードがありません。新しく作ってください。</p>{% endif %}
+<a class="btn btn-primary no-print" href="{% url 'admin:index' %}">保管したので管理画面へ</a>
+{% if can_download_codes %}<a class="btn btn-secondary no-print" href="{% url 'mfa_download_recovery_codes' %}">ファイルに保存する</a>{% endif %}
+<a class="btn btn-secondary no-print" href="{% url 'mfa_generate_recovery_codes' %}">新しい復旧コードを作る</a>
+{% endblock %}

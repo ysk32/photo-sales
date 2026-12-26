@@ -1,0 +1,25 @@
+{% extends "admin/change_form.html" %}
+{% load admin_urls admin_modify %}
+{% block breadcrumbs %}
+<ol class="breadcrumbs">
+<li><a href="{% url 'admin:index' %}">ホーム</a></li>
+<li><a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural }}</a></li>
+<li aria-current="page">{{ object_title|default:title }}</li>
+</ol>
+{% endblock %}
+{% block submit_buttons_bottom %}{% if add or has_change_permission %}{{ block.super }}{% endif %}{% endblock %}
+{% block content %}
+{% if original %}
+{% if state %}<p class="lead">状態: <strong>{{ state }}</strong></p>{% endif %}
+{% if note %}<p class="intro">{{ note }}</p>{% endif %}
+{% if missing %}<section class="callout" aria-labelledby="missing-title"><h2 id="missing-title">空の必須項目があります</h2>
+<p>すべて入れるまで、イベントの販売を始められません。</p><ul>{% for name in missing %}<li>{{ name }}</li>{% endfor %}</ul></section>{% endif %}
+{% if blockers %}<section class="callout" aria-labelledby="blockers-title"><h2 id="blockers-title">販売を始める前に、することがあります</h2>
+<ul>{% for b in blockers %}<li>{{ b.text }}{% if b.fix.1 %}　<a href="{{ b.fix.1 }}">{{ b.fix.0 }}</a>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+{% include "backoffice/_operations.html" %}
+{% if related %}<ul class="related">{% for text, url in related %}{% if url %}<li><a href="{{ url }}">{{ text }}</a></li>{% endif %}{% endfor %}</ul>{% endif %}
+{% block detail %}{% endblock %}
+{% endif %}
+{{ block.super }}
+{% block after_form %}{% endblock %}
+{% endblock %}

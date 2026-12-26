@@ -1,0 +1,5 @@
+<form class="toggle" method="post" action="{% url 'toggle_photo' photo.pk %}" hx-post="{% url 'toggle_photo' photo.pk %}" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop">{% csrf_token %}
+<input type="hidden" name="on" value="{{ photo.is_selected|yesno:'0,1' }}"><input type="hidden" name="view" value="{{ in_detail|yesno:'detail,list' }}">
+{% if in_detail %}<button class="btn {{ photo.is_selected|yesno:'btn-secondary is-tall,btn-primary' }}" id="select-{{ photo.tag }}">{{ photo.is_selected|yesno:'選択を外す,この写真を選ぶ' }}</button>
+{% else %}<button class="btn btn-small {{ photo.is_selected|yesno:'is-selected,btn-secondary' }}" id="select-{{ photo.tag }}"><span class="visually-hidden">写真 {{ photo.tag }} </span>{{ photo.is_selected|yesno:'選択中,選ぶ' }}{% if photo.is_selected %}<span class="visually-hidden">。押すと外れます</span>{% endif %}</button>{% endif %}
+</form>

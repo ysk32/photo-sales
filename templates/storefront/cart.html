@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% load static humanize %}
+{% block title %}カート{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'css/purchase.css' %}">{% endblock %}
+{% block band %}<a class="back" href="{{ choose_url }}">写真を選び直す</a><h1>カート</h1><p>{{ event.name }}</p>{% endblock %}
+{% block main %}
+{% if messages or previous or cart.unavailable %}<div class="stack" role="status" tabindex="-1" autofocus>
+{% for message in messages %}<p class="notice">{{ message }}</p>{% endfor %}
+{% if previous %}<div class="notice"><strong>前の注文（{{ previous.number }}）の支払いは済んでいます。</strong>
+<p>購入した写真はカートから外しました。<a href="{% url 'order_detail' previous.number %}">前の注文を開く</a></p></div>{% endif %}
+{% if cart.unavailable %}<div class="notice"><strong>写真{{ cart.unavailable|join:"、" }}は購入できなくなりました。</strong>
+<p>カートから外し、合計を計算し直しました。</p></div>{% endif %}
+</div>{% endif %}
+{% if cart.count %}
+<ul class="photo-rows">{% for photo in cart.photos %}
+<li class="photo-row">
+<span class="mat"><img src="{% url 'photo_media' photo.pk 'thumb' %}" alt="写真 {{ photo.tag }}" width="96" height="80"></span>
+<div class="photo-row-body cart-line"><div><span class="tag">{{ photo.tag }}</span><p>{{ cart.unit_price|intcomma }}円{% if photo.pk|stringformat:"s" in purchased %}<span class="muted">　購入済みの写真です</span>{% endif %}</p></div>
+<form method="post" action="{% url 'cart_remove' event.pk photo.pk %}">{% csrf_token %}<button class="link-button cart-remove"><span class="visually-hidden">写真 {{ photo.tag }} をカートから</span>外す</button></form></div>
+</li>{% endfor %}</ul>
+{% else %}
+<div class="stack"><p>カートに写真は入っていません。一覧で写真を選ぶと、ここに表示されます。</p>
+<a class="btn btn-primary" href="{% url 'album_list' event.pk %}">写真を選ぶ</a></div>
+{% endif %}
+{% endblock %}
+{% block dock %}{% if cart.count %}<div class="dock"><div class="dock-inner dock-stack">
+<p class="total"><span>{{ cart.count }}枚の合計（税込）</span><strong>{{ cart.total|intcomma }}円</strong></p>
+<a class="btn btn-primary" href="{% url 'confirm' event.pk %}">注文内容の確認へ</a>
+</div></div>{% endif %}{% endblock %}

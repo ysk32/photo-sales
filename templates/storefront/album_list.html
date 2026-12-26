@@ -1,0 +1,19 @@
+{% extends "storefront/browse_base.html" %}{% load humanize %}
+{% block title %}{{ event.name }}{% endblock %}
+{% block band %}<h1>{{ event.name }}</h1><p>{{ event.sales_end_at|date:"n月j日（D）H:i" }}まで販売</p>{% endblock %}
+{% block main %}
+<section data-refresh-on-back><h2 class="visually-hidden">アルバム</h2>
+<ul>{% for row in albums %}
+<li><a class="photo-row album-row" href="{% url 'photo_list' row.album.pk %}">
+<span class="mat">{% if row.cover %}<img src="{% url 'photo_media' row.cover.pk 'thumb' %}" width="{{ row.cover.width }}" height="{{ row.cover.height }}" alt="">{% endif %}</span>
+<span class="photo-row-body"><strong>{{ row.album.name }}</strong><span class="muted">{% if row.count %}{{ row.count|intcomma }}枚{% else %}公開中の写真はありません{% endif %}</span></span></a></li>
+{% endfor %}</ul></section>
+<form method="post" action="{% url 'code_entry' %}" class="stack" id="add-code">{% csrf_token %}
+<h2>別のコードを追加</h2>
+<div class="field"><label for="code">アクセスコード</label>
+<input class="input-code" id="code" name="code" type="text" maxlength="100" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" required aria-describedby="code-help">
+<p class="field-hint" id="code-help">ほかの組やきょうだいのコードがあれば、写真をまとめて選べます。</p></div>
+<button class="btn btn-secondary">コードを追加する</button>
+</form>
+{% endblock %}
+{% block dock %}{% if cart.count %}{% include "storefront/_dock.html" %}{% endif %}{% endblock %}

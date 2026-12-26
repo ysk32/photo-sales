@@ -1,0 +1,7 @@
+{% extends "account/_page.html" %}
+{% block title %}ログインできません{% endblock %}
+{% block heading %}このアカウントは停止中です{% endblock %}
+{% block account %}
+<p>ほかの運営者に、「運営者」の画面で停止を解除してもらってください。</p>
+<a class="btn btn-secondary" href="{% url 'account_login' %}">ログインの画面へ</a>
+{% endblock %}

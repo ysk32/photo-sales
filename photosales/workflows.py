@@ -41,7 +41,7 @@ class TotalChanged(Exception):
 
 
 class CheckoutUnavailable(Exception):
-    """支払い画面を作れなかった。注文は取り消し済みで、請求はない。"""
+    """支払い画面を作れなかった。新しい注文は残っておらず、請求はない。"""
 
 
 class AlreadyPaid(Exception):
@@ -133,8 +133,13 @@ def _close_previous(request, event):
     payment = Payment.objects.filter(order_id=order_id, status="open").first() if order_id else None
     if payment is None:
         return
-    get_gateway().expire_session(payment.checkout_session_id)
-    if settle_payment(payment.checkout_session_id).status == "succeeded":
+    try:
+        get_gateway().expire_session(payment.checkout_session_id)
+        payment = settle_payment(payment.checkout_session_id)
+    except Exception as exc:
+        # 前の支払い画面が使えるままだと二重払いになりうるので、新しい注文は作らない
+        raise CheckoutUnavailable from exc
+    if payment.status == "succeeded":
         raise AlreadyPaid(Order.objects.get(pk=order_id))
 
 

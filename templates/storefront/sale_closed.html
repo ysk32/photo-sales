@@ -1,0 +1,12 @@
+{% extends "storefront/browse_base.html" %}
+{% block title %}販売は終了しました{% endblock %}
+{% block band %}<h1>{{ event.name }}の<br>販売は終了しました</h1>{% if ended_on_schedule %}<p>販売期間は{{ event.sales_end_at|date:"n月j日（D）H:i" }}まででした。</p>{% endif %}{% endblock %}
+{% block main %}
+{% include "includes/lost_link.html" %}
+<section class="stack-small"><h2>買い忘れた方</h2>
+<p>選んでいた写真は購入されていません。追加の販売については、お問い合わせください。</p></section>
+<section class="stack-small"><h2>写真を消してほしい方</h2>
+<p>販売の終了後も受け付けています。写真番号がわかれば添えてください。</p></section>
+<section class="stack-small"><h2>お問い合わせ先</h2>{% include "includes/contact.html" %}</section>
+<p><a class="btn btn-secondary" href="{% url 'code_entry' %}">別のコードを入力する</a></p>
+{% endblock %}

@@ -28,3 +28,7 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 110
 extend-exclude = ["*/migrations/*", "static/vendor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]

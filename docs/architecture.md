@@ -54,7 +54,7 @@
 | --- | --- | --- |
 | 本体 | Django 6.1 / Python 3.12以上 | 2027年4月予定の6.2 LTSへ上げる |
 | 運営者画面 | Django admin | |
-| アップロード画面 | htmx + Uppy の専用画面 | 後で加えるカメラマンもadminには入れない |
+| アップロード画面 | 自作の専用画面（`static/js/upload.js`） | CSPを`self`だけにするため、Uppyは使わない。後で加えるカメラマンもadminには入れない |
 | 購入画面 | テンプレート + htmx + Alpine.js | SPAは作らない |
 | 二要素認証 | django-allauth + `secure_admin_login` | allauthを入れるだけではadminに効かない |
 | DB | PostgreSQL | |

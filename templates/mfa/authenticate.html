@@ -1,0 +1,11 @@
+{% extends "account/_page.html" %}
+{% block title %}確認コードの入力{% endblock %}
+{% block heading %}確認コードの入力{% endblock %}
+{% block account %}
+<form method="post" action="{% url 'mfa_authenticate' %}" class="stack account-form">{% csrf_token %}
+{% include "account/_errors.html" %}
+{% include "account/_field.html" with field=form.code label="確認コード" auto="one-time-code" mode="numeric" focus=True hint="認証アプリに表示されている6桁の数字。アプリを使えない時は、8桁の復旧コードを入力してください。" %}
+<button class="btn btn-primary">ログインする</button>
+</form>
+<form method="post" action="{% url 'account_logout' %}">{% csrf_token %}<button class="btn btn-secondary">ログインをやめる</button></form>
+{% endblock %}

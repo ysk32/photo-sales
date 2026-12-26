@@ -1,0 +1,16 @@
+{% extends "account/_page.html" %}
+{% block title %}認証アプリの登録{% endblock %}
+{% block heading %}認証アプリの登録{% endblock %}
+{% block account %}
+<p>管理画面を使うには、パスワードのほかに認証アプリの登録が必要です。</p>
+<ol class="steps">
+<li><p>スマートフォンの認証アプリ（Google Authenticatorなど）で、このQRコードを読み取ります。</p>
+<img class="totp-qr" src="{{ totp_svg_data_uri }}" alt="認証アプリに登録するQRコード" width="220" height="220">
+<details><summary>QRコードを読み取れない時</summary><p>アプリの「手動で入力」を選び、次の文字を入力してください。</p><p class="secret"><code>{{ form.secret }}</code></p></details></li>
+<li><form method="post" action="{% url 'mfa_activate_totp' %}" class="stack">{% csrf_token %}
+{% include "account/_errors.html" %}
+{% include "account/_field.html" with field=form.code label="アプリに表示された6桁の数字" auto="one-time-code" mode="numeric" %}
+<button class="btn btn-primary">登録する</button></form></li>
+</ol>
+<form method="post" action="{% url 'account_logout' %}">{% csrf_token %}<button class="btn btn-secondary">ログアウトする</button></form>
+{% endblock %}

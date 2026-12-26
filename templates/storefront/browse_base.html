@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% load static %}
+{% block head %}<link rel="stylesheet" href="{% static 'css/browse.css' %}">
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>{% endblock %}
+{% block scripts %}{% if event %}<script src="{% static 'vendor/htmx.min.js' %}" defer></script>{% endif %}
+<script src="{% static 'js/browse.js' %}" defer></script>{% endblock %}

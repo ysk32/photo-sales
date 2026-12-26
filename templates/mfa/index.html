@@ -1,0 +1,18 @@
+{% extends "account/_page.html" %}
+{% block title %}二要素認証{% endblock %}
+{% block heading %}二要素認証{% endblock %}
+{% block account %}
+{% if authenticators.totp %}
+<section class="stack"><h2>認証アプリ</h2>
+<p>登録済みです。ログインのたびに、アプリに表示される6桁の数字を使います。</p>
+<a class="btn btn-secondary" href="{% url 'mfa_deactivate_totp' %}">別の端末で登録し直す</a></section>
+<section class="stack"><h2>復旧コード</h2>
+<p>認証アプリを使えない時に、確認コードの代わりに入力します。残り{{ authenticators.recovery_codes.get_unused_codes|length }}個です。</p>
+{% if authenticators.recovery_codes %}<a class="btn btn-secondary" href="{% url 'mfa_view_recovery_codes' %}">復旧コードを見る</a>{% endif %}
+<a class="btn btn-secondary" href="{% url 'mfa_generate_recovery_codes' %}">新しい復旧コードを作る</a></section>
+<a class="btn btn-primary" href="{% url 'admin:index' %}">管理画面へ</a>
+{% else %}
+<p>管理画面を使うには、認証アプリの登録が必要です。</p>
+<a class="btn btn-primary" href="{% url 'mfa_activate_totp' %}">認証アプリを登録する</a>
+{% endif %}
+{% endblock %}

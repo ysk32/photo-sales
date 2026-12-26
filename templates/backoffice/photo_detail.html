@@ -1,0 +1,6 @@
+{% extends "backoffice/change_form.html" %}
+{% block detail %}<div class="photo-stage">{{ image }}</div>{% endblock %}
+{% block after_form %}{% if original %}
+<section class="module"><h2>購入済みの注文</h2>{% include "backoffice/_orders.html" %}</section>
+{% if requests %}<section class="module"><h2>削除依頼</h2><ul class="plain">{% for r in requests %}<li><a href="{% url 'admin:catalog_deletionrequest_change' r.pk %}">{{ r.created_at|date:"Y/m/d H:i" }}</a>　{{ r.get_status_display }}</li>{% endfor %}</ul></section>{% endif %}
+{% endif %}{% endblock %}

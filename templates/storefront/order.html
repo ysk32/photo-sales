@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% load static humanize %}
+{% block title %}注文 {{ order.number }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'css/purchase.css' %}">{% endblock %}
+{% block band %}{% if headline == "ok" %}<h1>写真を保存できます</h1><p>{{ expires_at|date:"Y年n月j日（D）H:i" }}まで。1枚につき{{ max_count }}回まで保存できます</p>
+{% elif headline == "refunded" %}<h1>返金が済みました</h1><p>写真の保存は終了しました</p>
+{% elif headline == "refund_pending" %}<h1>返金の手続き中です</h1><p>写真の保存は停止しています</p>
+{% elif headline == "charged_back" %}<h1>この注文は取り消されました</h1><p>写真の保存は終了しました</p>
+{% elif headline == "expired" %}<h1>保存の期限が過ぎました</h1><p>期限は{{ expires_at|date:"Y年n月j日（D）H:i" }}まででした</p>
+{% elif headline == "used_up" %}<h1>保存できる回数を使い切りました</h1><p>1枚につき{{ max_count }}回までです</p>
+{% elif headline == "photo_deleted" %}<h1>写真は削除されました</h1><p>この注文の写真は保存できません</p>
+{% else %}<h1>現在ダウンロードできません</h1><p>写真の保存を一時的に停止しています</p>{% endif %}{% endblock %}
+{% block main %}
+{% include "storefront/_previous_order.html" %}
+{% if headline != "ok" %}<section class="stack">
+<p>{% if headline == "refunded" %}{{ refunded|intcomma }}円を返金しました。カードの明細に反映される時期は、カード会社によって異なります。
+{% elif headline == "refund_pending" %}返金が終わりましたら、メールでお知らせします。
+{% elif headline == "charged_back" %}カード会社への申し立てにより、支払いが取り消されています。
+{% elif headline == "expired" %}期限を延ばせるか確認しますので、注文番号を添えてお問い合わせください。
+{% elif headline == "used_up" %}もう一度保存したい時は、注文番号を添えてお問い合わせください。
+{% elif headline == "photo_deleted" %}返金などについては、注文番号を添えてお問い合わせください。
+{% else %}理由と再開の時期は、注文番号を添えてお問い合わせください。{% endif %}</p>
+{% include "includes/contact.html" %}</section>{% endif %}
+
+<section aria-labelledby="photos-title"><h2 id="photos-title" class="visually-hidden">購入した写真</h2>
+<ul class="photo-rows">{% for item in items %}
+<li class="photo-row">
+{% if item.state == "photo_deleted" %}<span class="mat mat-empty" aria-hidden="true"></span>
+{% else %}<span class="mat"><img src="{% url 'order_thumb' order.number item.pk %}" alt="写真 {{ item.tag }}" width="96" height="80" loading="lazy"></span>{% endif %}
+<div class="photo-row-body cart-line"><div><span class="tag">{{ item.tag }}</span>
+{% if item.state == "photo_deleted" %}<p>この写真は削除されたため、保存できません。</p>
+{% elif item.state == "ok" and item.grant.remaining < low_remaining %}<p>あと{{ item.grant.remaining }}回保存できます</p>
+{% elif headline == "ok" and item.state == "used_up" %}<p>保存できる回数を使い切りました。</p>
+{% elif headline == "ok" and item.state == "expired" %}<p>保存の期限が過ぎました。</p>
+{% elif headline == "ok" and item.state != "ok" %}<p>現在ダウンロードできません。</p>{% endif %}</div>
+{% if item.state == "ok" %}<form method="post" action="{% url 'download' order.number item.pk %}" data-save="{{ item.tag }}">{% csrf_token %}<button class="btn btn-secondary btn-save"><span class="visually-hidden">写真 {{ item.tag }} を</span>保存</button></form>{% endif %}</div>
+</li>{% endfor %}</ul>
+<p class="save-status" role="status" data-save-status></p></section>
+
+{% if headline == "ok" %}<details class="guide"{% if is_iphone %} open{% endif %}><summary>iPhoneの「写真」に入れるには</summary>
+<p>保存した画像を「ファイル」アプリの「ダウンロード」で開き、共有ボタンから「画像を保存」を選びます。</p>
+<p>LINEなどのアプリの中で開いて保存できない時は、Safariで開いてください。</p></details>{% endif %}
+
+<dl class="facts">
+<div><dt>注文番号</dt><dd>{{ order.number }}</dd></div>
+<div><dt>イベント</dt><dd>{{ order.event.name }}</dd></div>
+<div><dt>お支払い</dt><dd>{{ order.total|intcomma }}円（税込）　{% if order.payment_status == "charged_back" %}取り消し{% else %}{{ order.get_payment_status_display }}{% endif %}
+{% if refunded and order.payment_status != "refunded" %}<br>うち{{ refunded|intcomma }}円を返金しました{% endif %}
+{% if has_receipt %}<br><a class="inline-target" href="{% url 'receipt' order.number %}">領収書を表示</a>{% endif %}</dd></div>
+{% if email %}<div><dt>メール</dt><dd>{{ email }} {% if mail.status == "sent" %}に送信しました{% elif mail.status == "failed" %}に送信できていません。このページを閉じる前に写真を保存するか、お問い合わせください{% else %}に送信します{% endif %}</dd></div>{% endif %}
+</dl>
+{% if headline == "ok" %}<section><h2>困った時は</h2><p>注文番号を添えてお問い合わせください。</p>{% include "includes/contact.html" %}</section>{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/purchase.js' %}" defer></script>{% endblock %}

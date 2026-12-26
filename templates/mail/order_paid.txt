@@ -1,11 +1,27 @@
 {% load humanize %}{% autoescape off %}写真の準備ができました（注文番号 {{ order.number }}）
 
 {{ order.event.name }}の写真をご購入いただき、ありがとうございます。
-次のリンクから保存できます。
+次のリンクから写真を保存できます。
 
 {{ link }}
 
+{% if grant %}保存の期限: {{ grant.expires_at|date:"Y年n月j日（D）H:i" }}まで
+保存の回数: 写真1枚につき{{ grant.max_count }}回まで
+
+{% endif %}このリンクを知っている人は、だれでも写真を保存できます。ほかの人に転送しないでください。
+このリンクは、期限までなら何度でも開けます。写真を保存し終わるまで、このメールを残しておいてください。
+
+■ 注文の内容
 注文番号: {{ order.number }}
+写真番号: {% for item in items %}{{ item.tag }}{% if not forloop.last %}、{% endif %}{% endfor %}
 枚数: {{ items|length }}枚
-お支払い: {{ order.total|intcomma }}円（税込）
+お支払い: {{ order.total|intcomma }}円（税込・クレジットカード）
+{% for item in items %}{% if item.grant.revoked_at %}写真{{ item.tag }}は削除されたため、保存できません。お手数ですがお問い合わせください。
+{% endif %}{% endfor %}領収書は、リンク先のページから印刷できます。
+
+■ お問い合わせ
+{{ site.seller_name }}
+メール: {{ site.email }}{% if site.phone %}
+電話: {{ site.phone }}{% endif %}
+注文番号を添えてご連絡ください。
 {% endautoescape %}

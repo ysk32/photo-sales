@@ -1,0 +1,23 @@
+{% extends "storefront/browse_base.html" %}{% load humanize %}
+{% block title %}写真 {{ photo.tag }} | {{ event.name }}{% endblock %}
+{% block body_class %}is-wide is-detail{% endblock %}
+{% block main_class %}detail{% endblock %}
+{% block header %}<header class="detail-head"><a class="back" href="{{ list_url }}">一覧へ戻る</a><p>{{ photo.album.name }}　{{ position|intcomma }} / {{ total|intcomma }}枚</p></header>{% endblock %}
+{% block main %}
+<div class="mat stage" id="stage" data-refresh-on-back><img src="{% url 'photo_media' photo.pk 'preview' %}" width="{{ photo.width }}" height="{{ photo.height }}" alt="写真 {{ photo.tag }} の見本"></div>
+<div class="detail-side">
+<nav class="neighbours" aria-label="前後の写真">
+{% if previous %}<a rel="prev" href="{% url 'photo_detail' previous.pk %}">前へ<span class="visually-hidden">（写真 {{ previous.tag }}）</span></a>{% else %}<span>最初の写真</span>{% endif %}
+{% if next %}<a rel="next" href="{% url 'photo_detail' next.pk %}">次へ<span class="visually-hidden">（写真 {{ next.tag }}）</span></a>{% else %}<span>最後の写真</span>{% endif %}
+</nav>
+<div class="detail-title"><h1>写真番号 <span class="tag tag-large">{{ photo.tag }}</span></h1>{% if cart.product %}<p><strong>{{ cart.unit_price|intcomma }}円</strong> 税込</p>{% endif %}</div>
+{% if is_purchased %}<p class="purchased">購入済みです。購入時のメールにあるリンクから保存できます。</p>{% endif %}
+<p class="muted">{% if cart.product %}ダウンロード版です。購入した写真に「{{ site.watermark_text }}」の文字は入りません。{% else %}ただいま購入できません。{% endif %}</p>
+<p class="error select-error" id="select-error" role="alert"></p>
+<p><a class="quiet" href="{% url 'deletion_request' photo.pk %}">この写真の削除・非公開を依頼する</a></p>
+</div>
+{% endblock %}
+{% block dock %}<aside class="dock" aria-label="選んだ写真"><div class="dock-inner">
+<a class="dock-count" href="{% url 'cart' event.pk %}">カート<span id="dock-count" aria-live="polite" aria-atomic="true">{% include "storefront/_count.html" %}</span></a>
+{% if cart.product %}{% include "storefront/_toggle.html" with in_detail=True %}{% endif %}
+</div></aside>{% endblock %}

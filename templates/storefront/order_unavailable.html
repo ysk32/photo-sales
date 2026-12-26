@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}注文ページを開けません{% endblock %}
+{% block band %}<h1>注文ページを開けません</h1>{% endblock %}
+{% block main %}
+{% if link %}<div class="stack"><p>このリンクは使えません。次のどれかが考えられます。</p>
+<ul class="bullets"><li>リンクを送り直したため、前のリンクが使えなくなった。最後に届いたメールのリンクを開いてください。</li>
+<li>リンクの一部が欠けている。メールのリンクを最後までコピーして開いてください。</li>
+<li>注文の記録の保存期限が過ぎた。</li></ul></div>
+<section><h2>解決しない場合</h2><p>購入時のメールアドレスと購入した日を添えてお問い合わせください。</p>{% include "includes/contact.html" %}</section>
+{% else %}<p>この端末では、注文を確認できませんでした。購入時のメールにあるリンクから開いてください。</p>
+{% include "includes/lost_link.html" %}{% endif %}
+{% endblock %}
+{% block head %}{% load static %}<link rel="stylesheet" href="{% static 'css/purchase.css' %}">{% endblock %}

@@ -1,0 +1,6 @@
+{% if show %}
+<nav class="toplinks" aria-label="期間で絞り込む">
+{% if back %}<a href="{{ back.link }}" class="date-back">&lsaquo; {{ back.title }}</a>{% endif %}
+{% for choice in choices %}{% if choice.link %}<a href="{{ choice.link }}">{{ choice.title }}</a>{% else %}<span>{{ choice.title }}</span>{% endif %} {% endfor %}
+</nav>
+{% endif %}

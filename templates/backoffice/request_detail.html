@@ -1,0 +1,4 @@
+{% extends "backoffice/change_form.html" %}
+{% block detail %}<div class="photo-stage">{{ image }}</div>
+<p>今の写真の状態: {{ photo.get_visibility_display }}　<a href="{{ photo_url }}">写真の画面を開く</a></p>{% endblock %}
+{% block after_form %}{% if original %}<section class="module"><h2>この写真を購入済みの注文</h2>{% include "backoffice/_orders.html" %}</section>{% endif %}{% endblock %}

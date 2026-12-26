@@ -1,0 +1,7 @@
+{# field=フォームの項目 label=表示名 type=入力の種類 auto=自動入力 hint=説明 value=入れておく値 mode=スマートフォンのキーボード #}
+<div class="field">
+<label for="{{ field.id_for_label }}">{{ label }}</label>
+{% if hint %}<p class="field-hint" id="{{ field.id_for_label }}_hint">{{ hint }}</p>{% endif %}
+<input id="{{ field.id_for_label }}" name="{{ field.html_name }}" type="{{ type|default:'text' }}" autocomplete="{{ auto }}" required{% if mode %} inputmode="{{ mode }}"{% endif %}{% if type == "email" and field.value %} value="{{ field.value }}"{% endif %}{% if focus %} autofocus{% endif %}{% if field.errors %} aria-invalid="true"{% endif %} aria-describedby="{% if hint %}{{ field.id_for_label }}_hint {% endif %}{% if field.errors %}{{ field.id_for_label }}_error{% endif %}">
+{% if field.errors %}<p class="error" id="{{ field.id_for_label }}_error">{{ field.errors|join:" " }}</p>{% endif %}
+</div>

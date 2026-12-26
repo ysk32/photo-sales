@@ -176,6 +176,8 @@ else:
 DEFAULT_FROM_EMAIL = env("PS_FROM_EMAIL", "noreply@example.com")
 
 # --- 守り ---
+# ログインの試行制限と使用済みの確認コードを、全プロセスで共有する（createcachetable が要る）
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "django_cache"}}
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 30
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
@@ -206,6 +208,10 @@ ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
 ACCOUNT_EMAIL_VERIFICATION = "none"
 ACCOUNT_ADAPTER = "photosales.accounts.adapter.OperatorAdapter"
+ACCOUNT_SESSION_REMEMBER = False  # 運営者のログインは、ブラウザを閉じるまで
+MFA_ADAPTER = "photosales.accounts.mfa_adapter.EncryptedMFAAdapter"
+# 二要素認証の秘密の値を暗号化する鍵。DBの外に置く。変えると全員が登録し直しになる
+MFA_ENCRYPTION_KEY = secret("PS_MFA_KEY", "dev-only-mfa-key")
 MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]
 MFA_TOTP_ISSUER = "写真販売"
 LOGIN_URL = "account_login"

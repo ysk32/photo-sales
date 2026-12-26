@@ -1,0 +1,110 @@
+{% extends "admin/base_site.html" %}
+{% load static humanize %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/tools.css' %}">{% endblock %}
+{% block extrahead %}{{ block.super }}<script src="{% static 'js/upload.js' %}" defer></script>{% endblock %}
+{% block breadcrumbs %}<ol class="breadcrumbs">
+<li><a href="{% url 'admin:index' %}">ホーム</a></li>
+<li aria-current="page">{{ title }}</li>
+</ol>{% endblock %}
+{% block content %}
+<div class="tool">
+{% if not_found %}<p class="tool-note" role="alert">そのアルバムには写真を追加できません。下から選び直してください。</p>{% endif %}
+
+{% if albums %}
+<form class="tool-pick" method="get">
+  <label for="album">送り先のアルバム</label>
+  <div class="tool-pick-row">
+    <select id="album" name="album" required>
+      <option value="">選んでください</option>
+      {% regroup albums by event as groups %}{% for g in groups %}<optgroup label="{{ g.grouper.name }}（{{ g.grouper.get_status_display }}）">
+        {% for a in g.list %}<option value="{{ a.pk }}"{% if a == album %} selected{% endif %}>{{ g.grouper.name }} / {{ a.name }}</option>{% endfor %}
+      </optgroup>{% endfor %}
+    </select>
+    <button class="tool-btn" type="submit">{% if album %}切り替える{% else %}開く{% endif %}</button>
+  </div>
+</form>
+{% else %}
+{% url 'admin:catalog_event_add' as event_add %}
+<p>先にイベントとアルバムを作ってください。{% if event_add %}<a href="{{ event_add }}">イベントを作る</a>{% endif %}</p>
+{% endif %}
+
+{% if album %}
+<section class="tool-section" aria-labelledby="send-title">
+  <h2 id="send-title">写真を送る</h2>
+  <noscript><p class="tool-note">写真を送るには、ブラウザのJavaScriptを有効にしてください。</p></noscript>
+  <form id="uploader" hidden data-album="{{ album.pk }}" data-max-bytes="{{ max_bytes }}" data-chunk="{{ start_limit }}"
+    data-start-url="{% url 'backoffice_upload_start' %}" data-complete-url="{% url 'backoffice_upload_complete' %}"
+    data-status-url="{% url 'backoffice_upload_status' %}?album={{ album.pk }}">
+    {% csrf_token %}
+    <div class="tool-drop" id="drop">
+      <input class="visually-hidden" type="file" id="files" accept="image/jpeg,.jpg,.jpeg" multiple aria-describedby="files-hint">
+      <label class="tool-btn" for="files">写真を選ぶ</label>
+      <p id="files-hint">またはここにドラッグ。JPEGだけ、1枚{{ max_mb }}MBまで。番号はファイル名の順に付きます。</p>
+    </div>
+    <div id="excluded" class="tool-note" role="alert" hidden><strong></strong><ul></ul></div>
+    <div id="chosen" hidden>
+      <p class="tool-figure"><strong id="chosen-count"></strong><span id="chosen-size"></span></p>
+      <div class="tool-actions">
+        <button class="tool-btn tool-btn-main" type="submit" id="start">送信を始める</button>
+        <button class="tool-btn tool-btn-quiet" type="button" id="clear">選び直す</button>
+      </div>
+    </div>
+    <div id="sending" hidden>
+      <p class="tool-figure"><strong id="sent-count"></strong><span id="sent-size"></span></p>
+      <progress id="bar" max="1" value="0" aria-label="送信の進み具合"></progress>
+      <p id="sending-hint">送り終わるまで、この画面を閉じないでください。</p>
+      <div class="tool-actions"><button class="tool-btn tool-btn-quiet" type="button" id="stop">送信を止める</button></div>
+    </div>
+    <div id="unsent" class="tool-note" hidden>
+      <strong id="unsent-title"></strong>
+      <ul id="unsent-list"></ul>
+      <div class="tool-actions"><button class="tool-btn tool-btn-main" type="button" id="retry">この分だけ送り直す</button></div>
+    </div>
+    <p id="live" class="tool-live" role="status"></p>
+  </form>
+</section>
+
+<section class="tool-section" id="result" aria-labelledby="result-title" data-waiting="{{ waiting }}">
+  <h2 id="result-title">{{ album.name }}の写真</h2>
+  <dl class="tool-counts">
+    <div><dt>処理中</dt><dd>{{ waiting }}</dd></div>
+    <div><dt>公開前</dt><dd>{{ counts.hidden }}</dd></div>
+    <div><dt>公開中</dt><dd>{{ counts.visible }}</dd></div>
+    <div{% if failure_count %} class="is-bad"{% endif %}><dt>使えない</dt><dd>{{ failure_count }}</dd></div>
+  </dl>
+  {% if counts.uploading %}<p class="tool-quiet">ほかに、送信が終わっていない写真が{{ counts.uploading }}枚あります。同じファイルを選び直すと、同じ番号で送り直せます。1日たつと取り消されます。</p>{% endif %}
+
+  {% if failures %}
+  <h3>使えない写真</h3>
+  <div class="tool-table"><table>
+    <thead><tr><th scope="col">番号</th><th scope="col">ファイル名</th><th scope="col">理由</th></tr></thead>
+    <tbody>{% for p in failures %}<tr><td><span class="tool-tag">{{ p.tag }}</span></td><td>{{ p.original_filename }}</td><td>{{ p.error_message }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if counts.rejected %}<p class="tool-quiet">対象外の写真は、ファイルを直してから新しい写真として送ってください。</p>{% endif %}
+  {% if counts.failed %}<form method="post" action="{% url 'backoffice_upload_requeue' %}">{% csrf_token %}<input type="hidden" name="album" value="{{ album.pk }}"><button class="tool-btn" type="submit">失敗した{{ counts.failed }}枚の処理をやり直す</button></form>{% endif %}
+  {% endif %}
+
+  {% if review %}
+  <h3>公開前の確認</h3>
+  <form method="post" action="{% url 'backoffice_upload_publish' %}">
+    {% csrf_token %}<input type="hidden" name="album" value="{{ album.pk }}">
+    {% if cautions %}<p class="tool-note">気をつける写真が{{ cautions }}枚あり、選択を外しています。写真の下の説明を見て、公開する場合だけ選んでください。</p>{% endif %}
+    <ul class="tool-grid">
+      {% for p in review %}<li{% if p.caution %} class="has-caution"{% endif %}>
+        <a class="tool-thumb" href="{% url 'backoffice_photo_image' p.pk 'preview' %}" target="_blank" rel="noopener"><img src="{% url 'backoffice_photo_image' p.pk 'thumb' %}" alt="写真 {{ p.tag }}を大きく見る" loading="lazy" width="{{ p.width }}" height="{{ p.height }}"></a>
+        <label><input type="checkbox" name="photo" value="{{ p.pk }}"{% if not p.caution %} checked{% endif %}><span class="tool-tag">{{ p.tag }}</span><span class="visually-hidden">を公開する</span></label>
+        <span class="tool-file">{{ p.original_filename }}</span>
+        {% if p.caution %}<strong class="tool-caution">{{ p.caution }}</strong>{% endif %}
+      </li>{% endfor %}
+    </ul>
+    <div class="tool-dock">
+      <button class="tool-btn tool-btn-main" type="submit">選んだ写真をまとめて公開</button>
+      <p class="tool-quiet">{% if album.event.status == "published" %}販売中のイベントなので、すぐに購入者に見えます。{% else %}イベントを公開するまで、購入者には見えません。{% endif %}</p>
+    </div>
+  </form>
+  {% elif not waiting %}<p>{% if counts.visible %}公開を待っている写真はありません。{% else %}まだ写真がありません。{% endif %}</p>{% endif %}
+  {% if after or next_after %}<p class="tool-actions">{% if after %}<a class="tool-link" href="?album={{ album.pk }}#result">最初から見る</a>{% endif %}{% if next_after %}<a class="tool-link" href="?album={{ album.pk }}&amp;after={{ next_after }}#result">写真 {{ next_after|stringformat:"04d" }} より後を見る</a>{% endif %}</p>{% endif %}
+</section>
+{% endif %}
+</div>
+{% endblock %}

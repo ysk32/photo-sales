@@ -1,0 +1,26 @@
+{% extends "storefront/browse_base.html" %}{% load humanize %}
+{% block title %}{% if error or wait %}エラー: {% endif %}写真を見る{% endblock %}
+{% block body_class %}is-entry{% endblock %}
+{% block header %}<div class="board" aria-hidden="true"></div>{% endblock %}
+{% block main %}
+<div class="entry-main">
+<h1>写真を見る</h1>
+{% if lost %}<p class="notice" role="status"><strong>使っていたコードは使えなくなりました</strong>販売が終わったか、コードが新しくなった可能性があります。もう一度コードを入力してください。</p>
+{% elif need %}<p class="notice" role="status">写真を見るには、アクセスコードを入力してください。</p>{% endif %}
+{% if resume %}<section class="stack resume" aria-label="続きから見る">
+{% for r in resume %}<a class="btn btn-secondary" href="{{ r.url }}"><span>{{ r.event.name }}の続きを見る{% if r.count %}<small>{{ r.count|intcomma }}枚を選んでいます</small>{% endif %}</span></a>{% endfor %}
+</section>{% endif %}
+<form method="post" action="{% url 'code_entry' %}" class="stack" id="code-form">{% csrf_token %}
+<div class="field">
+<label for="code">{% if resume %}別のアクセスコード{% else %}アクセスコード{% endif %}</label>
+<input class="input-code" id="code" name="code" type="text" value="{{ raw }}" maxlength="100" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" required aria-describedby="code-help"{% if error or wait %} aria-invalid="true" autofocus{% endif %}>
+{% if wait %}<p class="error" id="code-help">入力の間違いが続いています。<span id="wait" data-wait="{{ wait }}">{{ wait }}</span>秒待ってから、もう一度押してください。</p><p class="field-hint" id="wait-done" role="status"></p>
+{% elif error == "empty" %}<p class="error" id="code-help">アクセスコードを入力してください。</p>
+{% elif error %}<p class="error" id="code-help">このコードでは写真を開けませんでした。配布用紙の10文字をもう一度確かめてください。</p>
+{% else %}<p class="field-hint" id="code-help">配布用紙にある10文字の英数字です。QRコードからも開けます。</p>{% endif %}
+</div>
+<button class="btn btn-primary">写真を見る</button>
+</form>
+</div>
+{% include "includes/lost_link.html" %}
+{% endblock %}

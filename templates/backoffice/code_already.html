@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/tools.css' %}">{% endblock %}
+{% block breadcrumbs %}<ol class="breadcrumbs">
+<li><a href="{% url 'admin:index' %}">ホーム</a></li>
+<li><a href="{% url 'code_issue' %}">コードの発行と印刷</a></li>
+<li aria-current="page">発行済み</li>
+</ol>{% endblock %}
+{% block content %}
+{% url 'admin:access_accesscode_changelist' as code_list %}
+<div class="tool">
+  <p class="tool-note" role="alert"><strong>新しいコードは発行していません。</strong>この発行の手続きは、すでに終わっているか、期限が切れています。発行済みのコードは、もう表示できません。</p>
+  <p>紙に印刷できていない時は、{% if code_list %}<a href="{{ code_list }}">コードの一覧</a>{% else %}コードの一覧{% endif %}で印刷できなかった分を失効させてから、発行し直してください。</p>
+  <div class="tool-actions"><a class="tool-btn" href="{% url 'code_issue' %}?event={{ event.pk }}">新しく発行する</a></div>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "account/_page.html" %}
+{% block title %}復旧コードを作る{% endblock %}
+{% block heading %}新しい復旧コードを作る{% endblock %}
+{% block account %}
+<p>{% if unused_code_count %}今の復旧コード（残り{{ unused_code_count }}個）は使えなくなります。{% endif %}作った後の画面で、新しいコードを保管してください。</p>
+<form method="post" action="{% url 'mfa_generate_recovery_codes' %}" class="stack">{% csrf_token %}
+{% include "account/_errors.html" %}
+<button class="btn btn-primary">作る</button></form>
+<a class="btn btn-secondary" href="{% url 'mfa_index' %}">やめる</a>
+{% endblock %}

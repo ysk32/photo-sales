@@ -1,0 +1,34 @@
+{% extends "storefront/browse_base.html" %}{% load humanize %}
+{% block title %}{{ album.name }} | {{ event.name }}{% endblock %}
+{% block body_class %}is-wide{% endblock %}
+{% block main_class %}page-wide{% endblock %}
+{% block band %}<h1>{{ event.name }}</h1><p>{{ event.sales_end_at|date:"n月j日（D）H:i" }}まで販売　{% if cart.product %}1枚{{ cart.unit_price|intcomma }}円（税込）{% else %}ただいま購入できません{% endif %}</p>{% endblock %}
+{% block subnav %}<nav class="tabs" aria-label="アルバム"><div class="tabs-inner">
+{% for a in albums %}<a class="tab" href="{% url 'photo_list' a.pk %}"{% if a.pk == album.pk %} aria-current="page"{% endif %}>{{ a.name }}</a>{% endfor %}
+<a class="tab" href="{% url 'album_list' event.pk %}#add-code">コードを追加</a>
+</div></nav>{% endblock %}
+{% block main %}
+<h2 class="visually-hidden">{{ album.name }}の写真</h2>
+<div class="list-tools" data-refresh-on-back>
+<p>{% if page.paginator.count %}{{ page.paginator.count|intcomma }}枚{% if page.paginator.num_pages > 1 %}中 {{ page.start_index|intcomma }}〜{{ page.end_index|intcomma }}枚{% endif %}{% endif %}</p>
+<form class="number-search" role="search" action="{% url 'photo_list' album.pk %}">
+<label for="number">写真番号</label>
+<input id="number" name="number" type="text" inputmode="numeric" maxlength="20" autocomplete="off" required value="{{ searched }}"{% if searched %} aria-invalid="true" aria-describedby="number-error" autofocus{% endif %}>
+<button class="btn btn-secondary btn-small">探す</button>
+</form></div>
+{% if searched %}<p class="error" id="number-error">写真「{{ searched }}」は、開けるアルバムの中に見つかりませんでした。番号を確かめてください。</p>{% endif %}
+<p class="error select-error" id="select-error" role="alert"></p>
+{% if page.paginator.count %}
+<ul class="photo-grid">{% for photo in page %}
+<li id="photo-{{ photo.tag }}">
+<a class="mat" href="{% url 'photo_detail' photo.pk %}"><img src="{% url 'photo_media' photo.pk 'thumb' %}" width="{{ photo.width }}" height="{{ photo.height }}" alt="写真 {{ photo.tag }} を大きく見る" loading="lazy"></a>
+<div class="photo-tools"><span class="tag" aria-hidden="true">{{ photo.tag }}</span>{% if cart.product %}{% include "storefront/_toggle.html" %}{% endif %}</div>
+{% if photo.is_purchased %}<p class="purchased">購入済み</p>{% endif %}
+</li>{% endfor %}</ul>
+{% if page.paginator.num_pages > 1 %}<nav class="pager" aria-label="ページ">
+{% if page.has_previous %}<a class="btn btn-secondary" rel="prev" href="?page={{ page.previous_page_number }}">前の{{ page_size }}枚</a>{% endif %}
+{% if page.has_next %}<a class="btn btn-secondary" rel="next" href="?page={{ page.next_page_number }}">次の{{ next_count }}枚</a>{% endif %}
+</nav>{% endif %}
+{% else %}<p>このアルバムには、公開中の写真がありません。</p>{% endif %}
+{% endblock %}
+{% block dock %}{% include "storefront/_dock.html" %}{% endblock %}

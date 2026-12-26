@@ -1,0 +1,14 @@
+{% extends "account/_page.html" %}
+{% block title %}ログイン{% endblock %}
+{% block heading %}運営者のログイン{% endblock %}
+{% block account %}
+<form method="post" action="{% url 'account_login' %}" class="stack account-form">{% csrf_token %}
+{% include "account/_errors.html" %}
+{% include "account/_field.html" with field=form.login label="メールアドレス" type="email" auto="username" focus=True %}
+{% include "account/_field.html" with field=form.password label="パスワード" type="password" auto="current-password" %}
+{{ redirect_field }}
+<button class="btn btn-primary">ログインする</button>
+</form>
+<p class="muted">パスワードが分からない時は、ほかの運営者に「運営者」の画面で設定し直してもらってください。</p>
+<p class="muted">写真を購入される方は、<a href="{% url 'code_entry' %}">アクセスコードの入力</a>へお進みください。</p>
+{% endblock %}

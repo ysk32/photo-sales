@@ -1,0 +1,5 @@
+{# 操作ボタン。確認がいるものは確認画面へのリンク、いらないものはそのまま送る #}
+{% if operations %}<div class="operations" role="group" aria-label="操作">
+{% for op in operations %}{% if op.ask %}<a class="op{% if op.danger %} op-danger{% endif %}" href="{{ op.url }}">{{ op.label }}</a>
+{% else %}<form method="post" action="{{ op.url }}"{% if op.new_tab %} target="_blank" rel="noopener"{% endif %}>{% csrf_token %}<button class="op{% if op.danger %} op-danger{% endif %}">{{ op.label }}{% if op.new_tab %}<span class="visually-hidden">（新しいタブで開く）</span>{% endif %}</button></form>
+{% endif %}{% endfor %}</div>{% endif %}

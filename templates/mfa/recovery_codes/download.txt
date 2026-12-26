@@ -1,0 +1,4 @@
+写真販売の管理 復旧コード（1個につき1回だけ使えます）
+
+{% for code in unused_codes %}{{ code }}
+{% endfor %}

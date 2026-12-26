@@ -1,0 +1,3 @@
+{% include "storefront/_toggle.html" %}
+<div hx-swap-oob="innerHTML:#dock-count">{% include "storefront/_count.html" %}</div>
+{% if not in_detail %}{% include "storefront/_cart_link.html" with oob=True %}{% endif %}

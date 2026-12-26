@@ -1,0 +1,130 @@
+/* 管理画面。Django標準の見た目に、色・書体・余白だけを足す。
+   色はすべて変数で指定し、標準の明るい配色と暗い配色の両方で読めるようにする。
+   #1f5a43 は app.css の --brand の初期値。運営者が選ぶ色には連動させない（管理画面の文字の対比を保つため）。 */
+
+html[data-theme="light"], :root {
+  --primary: #1f5a43; --secondary: #1f5a43; --accent: #fff; --primary-fg: #fff;
+  --header-color: #fff; --header-bg: #1f5a43; --header-link-color: #fff; --header-branding-color: #fff;
+  --breadcrumbs-bg: #f0f2f1; --breadcrumbs-fg: #56605c; --breadcrumbs-link-fg: #1f5a43;
+  --link-fg: #1f5a43; --link-hover-color: #12382a; --link-selected-fg: #1f5a43;
+  --body-fg: #1c2321; --body-quiet-color: #56605c;
+  --button-bg: #1f5a43; --button-hover-bg: #17432f;
+  --default-button-bg: #1f5a43; --default-button-hover-bg: #17432f;
+  --object-tools-bg: #1f5a43; --object-tools-hover-bg: #17432f;
+  --selected-row: #fff3c4; --darkened-bg: #f0f2f1;
+  --ps-note: #fff3c4; --ps-tag: #ffd23f; --ps-tag-ink: #1c2321;
+  --font-family-primary: "BIZ UDPGothic", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+}
+html[data-theme="dark"] {
+  --primary: #1f5a43; --link-fg: #8fd3b4; --link-hover-color: #b9e6d1; --link-selected-fg: #8fd3b4;
+  --body-fg: #eee; --body-quiet-color: #c5cbc8; --darkened-bg: #212623; --selected-row: #1d3a2e;
+  --breadcrumbs-bg: #212623; --breadcrumbs-fg: #c5cbc8; --breadcrumbs-link-fg: #e0e0e0;
+  --ps-note: #4a3a08;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]):not([data-theme="dark"]), html[data-theme="auto"] {
+    --primary: #1f5a43; --link-fg: #8fd3b4; --link-hover-color: #b9e6d1; --link-selected-fg: #8fd3b4;
+    --body-fg: #eee; --body-quiet-color: #c5cbc8; --darkened-bg: #212623; --selected-row: #1d3a2e;
+    --breadcrumbs-bg: #212623; --breadcrumbs-fg: #c5cbc8; --breadcrumbs-link-fg: #e0e0e0;
+    --ps-note: #4a3a08;
+  }
+}
+
+body { font-size: 0.9375rem; line-height: 1.6; }
+#site-name { font-weight: 700; }
+#user-tools { text-transform: none; letter-spacing: 0; }
+.module caption, .module h2, .inline-group h2, #changelist-filter h2 { text-transform: none; letter-spacing: 0; }
+thead th, thead th a { text-transform: none; letter-spacing: 0; white-space: nowrap; }
+#changelist table tbody td, #changelist table tbody th { vertical-align: middle; }
+.object-tools a:link, .object-tools a:visited { display: inline-flex; align-items: center; font-size: 0.875rem; text-transform: none; letter-spacing: 0; }
+
+.intro { max-width: 46em; margin: 0 0 16px; }
+.lead { font-size: 1.0625rem; margin: 0 0 12px; }
+.callout { background: var(--ps-note); color: var(--body-fg); padding: 14px 16px; margin: 0 0 16px; }
+.callout h2 { margin: 0 0 6px; font-size: 1rem; font-weight: 700; background: none; color: inherit; padding: 0; }
+.callout ul { margin: 0; padding-left: 1.4em; }
+.callout li { list-style: disc; font-size: inherit; padding: 4px 0; }
+.callout p { margin: 0 0 4px; }
+
+/* 操作ボタン */
+.operations { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 20px; }
+.operations form { display: contents; }
+#content a.op:link, #content a.op:visited, button.op {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; box-sizing: border-box; padding: 8px 18px;
+  border: 2px solid var(--link-fg); border-radius: 6px; background: var(--body-bg); color: var(--link-fg);
+  font: 700 0.9375rem/1.4 var(--font-family-primary); text-decoration: none; cursor: pointer;
+}
+a.op:hover, button.op:hover { background: var(--darkened-bg); }
+#content a.op.op-danger:link, #content a.op.op-danger:visited, button.op.op-danger { border-color: var(--error-fg); color: var(--error-fg); }
+button.op.op-primary { background: #1f5a43; border-color: #1f5a43; color: #fff; }
+button.op.op-danger-fill { background: #ba2121; border-color: #ba2121; color: #fff; }
+a.op:focus-visible, button.op:focus-visible, .todo a:focus-visible { outline: 3px solid var(--body-fg); outline-offset: 2px; }
+
+.related { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0 0 16px; padding: 0; }
+.related li, .plain li { list-style: none; }
+.related a, .plain a { display: inline-flex; align-items: center; min-height: 44px; }
+.plain { margin: 0; padding: 0 10px; }
+section.module { clear: both; margin-top: 28px; }
+section.module > p { padding: 8px 10px; }
+
+.tag { display: inline-block; background: var(--ps-tag); color: var(--ps-tag-ink); font-weight: 700; line-height: 1; padding: 5px 7px; border-radius: 2px; font-variant-numeric: tabular-nums; }
+.photo-thumb { display: block; width: 96px; height: 80px; object-fit: contain; background: var(--darkened-bg); }
+.photo-stage { background: var(--darkened-bg); margin: 0 0 16px; padding: 12px; }
+.photo-preview { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; }
+
+.pairs { margin: 0; }
+.pairs > div { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 12px; padding: 10px; border-bottom: 1px solid var(--hairline-color); }
+.pairs dt { font-weight: 400; color: var(--body-quiet-color); margin: 0; }
+.pairs dd { margin: 0; }
+.scroll { overflow-x: auto; }
+.scroll table { width: 100%; }
+.scroll td, .scroll th { white-space: nowrap; vertical-align: middle; }
+
+/* 確認画面 */
+.confirm { max-width: 640px; }
+.confirm-lines { margin: 0 0 20px; padding-left: 1.4em; }
+.confirm-lines li { list-style: disc; font-size: inherit; padding: 4px 0; }
+.confirm-field { margin: 0 0 20px; }
+.confirm-field label { display: block; width: auto; font-weight: 700; margin: 0 0 6px; color: var(--body-fg); }
+.confirm-field label.check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.confirm-field input:not([type="checkbox"]) { width: 100%; max-width: 420px; min-height: 44px; box-sizing: border-box; font-size: 1rem; }
+.confirm-field .help { margin: 6px 0 0; padding: 0; color: var(--body-quiet-color); }
+.field-error { color: var(--error-fg); font-weight: 700; margin: 6px 0 0; }
+.new-code { margin: 0 0 16px; font-size: 2.25rem; line-height: 1.3; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+
+/* 要対応の一覧 */
+.dashboard #content { width: auto; max-width: 900px; }
+.todo ul { margin: 0 0 24px; padding: 0; border-top: 1px solid var(--border-color); }
+.todo li { list-style: none; border-bottom: 1px solid var(--border-color); }
+.todo a:link, .todo a:visited { display: grid; grid-template-columns: 4em minmax(0, 1fr); align-items: center; gap: 12px; min-height: 60px; padding: 6px 4px; font-size: 1.0625rem; color: var(--body-fg); text-decoration: none !important; }
+.todo a:hover { background: var(--darkened-bg); }
+.todo-count { font-size: 1.75rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; text-align: right; }
+.todo-count small { font-size: 0.8125rem; font-weight: 400; margin-left: 3px; }
+.todo-none { font-size: 1.25rem; padding: 20px 0; margin: 0; }
+.storage { color: var(--body-quiet-color); margin: 0 0 28px; }
+
+input[type="color"] { width: 88px; height: 44px; padding: 3px; }
+
+/* 値だけの行は、項目名と横に並べて短くする */
+.aligned .form-row:has(> .flex-container > .readonly) { padding: 6px 10px; }
+.aligned .form-row > .flex-container:has(> .readonly) { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.aligned .form-row > .flex-container:has(> .readonly) label { width: auto; padding: 0; }
+.aligned label + div.readonly { font-size: inherit; padding: 4px 0; }
+
+/* 表は折り返さず、入りきらない時は横に送る */
+#changelist-form .results { overflow-x: auto; }
+#changelist table tbody td, #changelist table tbody th { white-space: nowrap; }
+#changelist table .field-last_error, #changelist table .field-summary, #changelist table .field-album_names { white-space: normal; min-width: 16em; }
+
+/* 狭い画面。表は横に送って見る。指で押せる大きさにする */
+@media (max-width: 767px) {
+  .inline-group .tabular { overflow-x: auto; }
+  .submit-row input, .submit-row a, .actions select, .actions .button, #toolbar input[type="submit"], .object-tools a:link, .object-tools a:visited { display: inline-flex; align-items: center; min-height: 44px; }
+  #user-tools a, #user-tools button, #logout-form button { min-height: 44px; display: inline-flex; align-items: center; margin-right: 10px; border-bottom: 0; }
+  #user-tools { line-height: 1.4; }
+  #header { padding: 12px 15px 4px; }
+  ol.breadcrumbs { padding: 8px 15px; }
+  .aligned .form-row > .flex-container:has(> .readonly) { grid-template-columns: 7.5em minmax(0, 1fr); }
+  #changelist-filter li a { display: inline-flex; align-items: center; min-height: 44px; }
+  .pairs > div { grid-template-columns: 7.5em minmax(0, 1fr); }
+}

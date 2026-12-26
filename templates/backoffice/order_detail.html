@@ -1,0 +1,23 @@
+{% extends "backoffice/change_form.html" %}
+{% load humanize %}
+{% block detail %}
+{% if attention %}<section class="callout" aria-labelledby="attention-title"><h2 id="attention-title">要対応: {{ attention }}</h2><p>{{ attention_help }}</p></section>{% endif %}
+{% if can_refund %}<p class="intro">返金は、このシステムではなくStripeの画面で行います。返金すると、ここの状態にも自動で反映されます。{% if stripe_url %}<a href="{{ stripe_url }}" target="_blank" rel="noopener">Stripeの画面を開く<span class="visually-hidden">（新しいタブ）</span></a>{% endif %}</p>{% endif %}
+{% endblock %}
+{% block after_form %}{% if original %}
+<section class="module"><h2>写真</h2><div class="scroll" tabindex="0" role="region" aria-label="写真の一覧"><table>
+<thead><tr><th scope="col">見本</th><th scope="col">番号</th><th scope="col">商品</th><th scope="col">金額</th><th scope="col">ダウンロード</th><th scope="col">使った回数</th><th scope="col">期限</th></tr></thead>
+<tbody>{% for item in items %}<tr><td>{{ item.image }}</td><td><a href="{{ item.photo_url }}"><span class="tag">{{ item.tag }}</span></a></td><td>{{ item.product_name }}</td><td>{{ item.line_total|intcomma }}円</td><td>{{ item.state }}</td>
+<td>{% if item.grant %}{{ item.grant.used_count }} / {{ item.grant.max_count }}回{% else %}なし{% endif %}</td><td>{% if item.grant %}{{ item.grant.expires_at|date:"Y/m/d H:i" }}{% else %}なし{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="module"><h2>支払い</h2>
+{% if payment %}<dl class="pairs">
+<div><dt>状態</dt><dd>{{ payment.get_status_display }}</dd></div>
+<div><dt>金額</dt><dd>{{ payment.amount|intcomma }}円</dd></div>
+<div><dt>最後に照合した日時</dt><dd>{{ payment.last_synced_at|date:"Y/m/d H:i"|default:"なし" }}</dd></div>
+<div><dt>環境</dt><dd>{{ payment.livemode|yesno:"本番,テスト" }}</dd></div>
+{% for r, status in refunds %}<div><dt>返金</dt><dd>{{ r.amount|intcomma }}円　{{ status }}（{{ r.updated_at|date:"Y/m/d H:i" }}）</dd></div>{% endfor %}
+{% for d, status in disputes %}<div><dt>異議申立て</dt><dd>{{ status }}（{{ d.updated_at|date:"Y/m/d H:i" }}）</dd></div>{% endfor %}
+</dl>{% endif %}</section>
+<section class="module"><h2>送ったメール</h2>
+{% if emails %}<ul class="plain">{% for m in emails %}<li>{{ m.created_at|date:"Y/m/d H:i" }}　<a href="{% url 'admin:ordering_emailmessage_change' m.pk %}">{{ m.get_kind_display }}</a>　{{ m.to_email|default:"宛先なし" }}　{{ m.get_status_display }}</li>{% endfor %}</ul>{% else %}<p>まだありません。</p>{% endif %}</section>
+{% endif %}{% endblock %}

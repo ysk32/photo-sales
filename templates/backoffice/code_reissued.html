@@ -1,0 +1,22 @@
+{% extends "admin/base_site.html" %}
+{% load admin_urls %}
+{% block breadcrumbs %}
+<ol class="breadcrumbs">
+<li><a href="{% url 'admin:index' %}">ホーム</a></li>
+<li><a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural }}</a></li>
+<li aria-current="page">{{ title }}</li>
+</ol>
+{% endblock %}
+{% block content %}
+<div id="content-main" class="confirm">
+<p class="new-code"><strong>{{ code }}</strong></p>
+<p class="callout">この画面を閉じると、二度と表示できません。今すぐ書き写すか、相手に伝えてください。</p>
+<dl class="pairs">
+<div><dt>イベント</dt><dd>{{ original.event }}</dd></div>
+<div><dt>見られるアルバム</dt><dd>{{ album_names }}</dd></div>
+<div><dt>用途</dt><dd>{{ original.label|default:"なし" }}</dd></div>
+</dl>
+<p>前のコードは失効しました。</p>
+<div class="operations"><a class="op" href="{% url opts|admin_urlname:'changelist' %}">控えたので一覧へ戻る</a></div>
+</div>
+{% endblock %}

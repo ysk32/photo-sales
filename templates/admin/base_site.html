@@ -1,0 +1,12 @@
+{% extends "admin/base.html" %}
+{% load static %}
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title }}{% endblock %}
+{% block extrastyle %}<link rel="stylesheet" href="{% static 'css/admin.css' %}">{% endblock %}
+{% block branding %}<div id="site-name"><a href="{% url 'admin:index' %}">{{ site_header }}</a></div>{% endblock %}
+{% block welcome-msg %}<strong>{{ user }}</strong>{% endblock %}
+{% block userlinks %}
+<a href="{% url 'mfa_index' %}">二要素認証</a>
+<a href="{% url 'account_change_password' %}">パスワード</a>
+<form id="logout-form" method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">ログアウト</button></form>
+{% include "admin/color_theme_toggle.html" %}
+{% endblock %}

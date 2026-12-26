@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% load static humanize %}
+{% block title %}領収書 {{ order.number }}{% endblock %}
+{% block body_class %}receipt-page{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'css/purchase.css' %}"><link rel="stylesheet" href="{% static 'css/receipt.css' %}">{% endblock %}
+{% block header %}<header class="band no-print"><div class="band-inner"><a class="back" href="{% url 'order_detail' order.number %}">注文ページへ戻る</a><h1>領収書の印刷</h1></div></header>{% endblock %}
+{% block main %}
+<section class="stack no-print">
+<div class="receipt-to"><div class="field"><label for="receipt-name">宛名</label><input id="receipt-name" type="text" maxlength="60" autocomplete="off" aria-describedby="receipt-hint"></div>
+<div class="field"><label for="receipt-suffix">敬称</label><select id="receipt-suffix" autocomplete="off"><option>様</option><option>御中</option></select></div></div>
+<p class="muted" id="receipt-hint">宛名はこの画面で印刷するためだけに使い、保存しません。<noscript>この端末では入力を反映できないため、印刷してから手書きしてください。</noscript></p>
+<button type="button" class="btn btn-primary" data-print hidden>印刷する・PDFにする</button>
+</section>
+<article class="receipt" aria-label="領収書">
+<h2>領収書</h2>
+<dl class="receipt-meta"><div><dt>日付</dt><dd>{{ order.paid_at|date:"Y年n月j日" }}</dd></div><div><dt>注文番号</dt><dd>{{ order.number }}</dd></div></dl>
+<p class="receipt-name"><span data-receipt-name></span><span data-receipt-suffix>様</span></p>
+{% if order.payment_status == "refunded" %}<p class="receipt-refund">この注文の{{ refunded|intcomma }}円は返金済みです。</p>
+{% elif order.payment_status == "refund_pending" %}<p class="receipt-refund">この注文は返金の手続き中です。</p>
+{% elif refunded %}<p class="receipt-refund">このうち{{ refunded|intcomma }}円は返金済みです。</p>{% endif %}
+<p class="receipt-amount">{{ order.total|intcomma }}円<small>（税込）</small></p>
+<p>但し、写真のダウンロード{{ count }}枚（{{ order.event.name }}）の代金として、{% if order.payment_status == "paid" %}上記の金額を領収いたしました{% else %}{{ order.paid_at|date:"n月j日" }}に上記の金額を領収いたしました{% endif %}。</p>
+<table><caption>内訳</caption><thead><tr><th scope="col">品名</th><th scope="col">単価</th><th scope="col">枚数</th><th scope="col">金額</th></tr></thead>
+<tbody>{% for line in lines %}<tr><td>{{ line.name }}</td><td>{{ line.price|intcomma }}円</td><td>{{ line.count }}</td><td>{{ line.total|intcomma }}円</td></tr>{% endfor %}</tbody></table>
+<p class="receipt-tags">写真番号: {{ tags|join:"、" }}{% if more %} ほか{{ more }}枚{% endif %}</p>
+<dl class="receipt-tax">{% for rate in rates %}<div><dt>{{ rate.percent }}%対象（税込）</dt><dd>{{ rate.total|intcomma }}円</dd></div><div><dt>うち消費税</dt><dd>{{ rate.tax|intcomma }}円</dd></div>{% endfor %}<div><dt>支払方法</dt><dd>{{ order.confirmation.payment_method|default:"クレジットカード" }}</dd></div></dl>
+<address><strong>{{ order.seller_name }}</strong>{% if order.invoice_number %}<span>登録番号 {{ order.invoice_number }}</span>{% endif %}<span>{{ site.address }}</span>{% if site.phone %}<span>{{ site.phone }}</span>{% endif %}</address>
+</article>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/purchase.js' %}" defer></script>{% endblock %}

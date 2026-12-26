@@ -1,0 +1,8 @@
+/* 運営者のログインと二要素認証（A01）。土台は app.css */
+.account-form { gap: 20px; }
+.steps { margin: 0; padding: 0 0 0 1.5em; display: flex; flex-direction: column; gap: 28px; }
+.steps li::marker { font-weight: 700; }
+.totp-qr { width: 220px; height: 220px; margin: 12px 0; background: #fff; border: 1px solid var(--line); }
+.secret { font-size: 17px; letter-spacing: 1px; background: var(--mat); padding: 12px; }
+.recovery-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+.recovery-codes li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 20px; font-variant-numeric: tabular-nums; }

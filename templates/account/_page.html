@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% load static %}
+{# 運営者のログインまわりの土台。購入者の画面と同じ見た目にする #}
+{% block head %}<link rel="stylesheet" href="{% static 'css/account.css' %}">{% endblock %}
+{% block band %}<h1>{% block heading %}{% endblock %}</h1><p>写真販売の管理</p>{% endblock %}
+{% block main %}
+{% if messages %}<div role="status" class="stack">{% for message in messages %}<p class="notice">{{ message }}</p>{% endfor %}</div>{% endif %}
+{% block account %}{% endblock %}
+{% endblock %}
+{% block footer %}{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "account/_page.html" %}
+{% block title %}パスワードの確認{% endblock %}
+{% block heading %}パスワードの確認{% endblock %}
+{% block account %}
+<form method="post" action="{% url 'account_reauthenticate' %}" class="stack account-form">{% csrf_token %}
+<p>続けるには、ログインに使うパスワードをもう一度入力してください。</p>
+{% include "account/_errors.html" %}
+{% include "account/_field.html" with field=form.password label="パスワード" type="password" auto="current-password" focus=True %}
+{{ redirect_field }}
+<button class="btn btn-primary">続ける</button>
+</form>
+{% endblock %}

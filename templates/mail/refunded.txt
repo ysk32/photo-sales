@@ -1,0 +1,16 @@
+{% load humanize %}{% autoescape off %}返金が済みました（注文番号 {{ order.number }}）
+
+{{ order.event.name }}の写真のご注文について、返金の手続きが済みました。
+
+返金額: {{ order.total|intcomma }}円
+注文番号: {{ order.number }}
+
+支払いに使ったカードへ返金します。明細に反映される時期は、カード会社によって異なります。
+返金に伴い、写真の保存は終了しました。
+
+■ お問い合わせ
+{{ site.seller_name }}
+メール: {{ site.email }}{% if site.phone %}
+電話: {{ site.phone }}{% endif %}
+注文番号を添えてご連絡ください。
+{% endautoescape %}

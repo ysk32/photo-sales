@@ -1,0 +1,1 @@
+{% if orders %}<ul class="plain">{% for order in orders %}<li><a href="{% url 'admin:ordering_order_change' order.pk %}">{{ order.number }}</a>　{{ order.get_payment_status_display }}・{{ order.get_fulfillment_status_display }}</li>{% endfor %}</ul>{% else %}<p>購入済みの注文はありません。</p>{% endif %}

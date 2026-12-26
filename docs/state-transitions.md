@@ -45,6 +45,7 @@ stateDiagram-v2
 ```
 
 - ワーカーは先に`upload_key`から非公開の`original_key`へ写し、**写した方**を検査する。署名URLが有効な間に、検査後のファイルを差し替えられるのを防ぐ。
+- 届いた大きさが宣言と違う時は、`uploading`のまま理由（`size_mismatch`）を付け、同じ行・同じ番号で送り直す。
 - `processing`のまま15分たったら`queued`に戻す。出力先は処理のたびに変え、最後にDBをまとめて切り替えるので、二重に動いても壊れない。
 
 ### 公開（photos.visibility）

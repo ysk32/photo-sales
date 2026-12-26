@@ -1,0 +1,31 @@
+{% extends "admin/base_site.html" %}
+{% load static admin_urls %}
+{% block extrastyle %}<link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">{{ block.super }}{% endblock %}
+{% block breadcrumbs %}
+<ol class="breadcrumbs">
+<li><a href="{% url 'admin:index' %}">ホーム</a></li>
+<li><a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural }}</a></li>
+{% if original %}<li><a href="{{ back_url }}">{{ object_title }}</a></li>{% endif %}
+<li aria-current="page">{{ title }}</li>
+</ol>
+{% endblock %}
+{% block content %}
+<div id="content-main" class="confirm">
+{% if original %}<p class="lead">対象: <strong>{{ object_title }}</strong></p>{% endif %}
+{% if lines %}<ul class="confirm-lines">{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+<form method="post" novalidate>{% csrf_token %}
+{% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+{% if form %}
+{% if form.non_field_errors %}<p class="errornote" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+{% for field in form %}<div class="confirm-field">
+{% if field.widget_type == "checkbox" %}<label class="check">{{ field }} {{ field.label }}</label>
+{% else %}{{ field.label_tag }}{{ field }}{% endif %}
+{% if field.help_text %}<p class="help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+{% if field.errors %}<p class="field-error" id="{{ field.auto_id }}_error">{{ field.errors|join:" " }}</p>{% endif %}
+</div>{% endfor %}
+{% endif %}
+<div class="operations"><button class="op {% if operation.danger %}op-danger-fill{% else %}op-primary{% endif %}">{{ operation.label }}</button>
+<a class="op" href="{{ back_url }}">やめる</a></div>
+</form>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}写真を保存できません{% endblock %}
+{% block band %}<a class="back" href="{% url 'order_detail' order.number %}">注文ページへ戻る</a><h1>写真 {{ item.tag }} を保存できません</h1><p>注文番号 {{ order.number }}</p>{% endblock %}
+{% block main %}
+<p>{% if state == "expired" %}保存の期限（{{ item.grant.expires_at|date:"Y年n月j日（D）H:i" }}）が過ぎました。
+{% elif state == "used_up" %}この写真を保存できる回数（{{ item.grant.max_count }}回）を使い切りました。
+{% elif state == "photo_deleted" %}この写真は削除されました。
+{% elif state == "not_ready" %}支払いの確認が終わっていないため、まだ保存できません。
+{% elif order.payment_status == "refunded" %}返金が済んだため、写真の保存は終了しました。
+{% elif order.payment_status == "refund_pending" %}返金の手続き中のため、写真の保存を停止しています。
+{% else %}現在ダウンロードできません。{% endif %}</p>
+<section><h2>お問い合わせ</h2><p>注文番号 {{ order.number }} と写真番号 {{ item.tag }} を添えてご連絡ください。</p>{% include "includes/contact.html" %}</section>
+<a class="btn btn-secondary" href="{% url 'order_detail' order.number %}">注文ページへ戻る</a>
+{% endblock %}

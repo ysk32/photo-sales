@@ -1,0 +1,12 @@
+{% autoescape off %}対応が必要な注文があります（{{ attention_count }}件）
+
+{{ now|date:"Y年n月j日 H:i" }}の時点で、対応が必要な注文は{{ attention_count }}件です。
+{% for label, count in attention %}
+- {{ label }}: {{ count }}件{% endfor %}
+
+次の管理画面で内容を確認してください。
+
+{{ site_url }}/admin/
+
+このメールには、購入者の情報を書いていません。
+{% endautoescape %}

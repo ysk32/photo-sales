@@ -1,0 +1,49 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/tools.css' %}">{% endblock %}
+{% block breadcrumbs %}<ol class="breadcrumbs">
+<li><a href="{% url 'admin:index' %}">ホーム</a></li>
+<li aria-current="page">{{ title }}</li>
+</ol>{% endblock %}
+{% block content %}
+<div class="tool">
+{% if not_found %}<p class="tool-note" role="alert">そのイベントではコードを発行できません。販売終了日を過ぎていないか確かめてください。</p>{% endif %}
+{% if events %}
+<form class="tool-pick" method="get">
+  <label for="event">イベント</label>
+  <div class="tool-pick-row">
+    <select id="event" name="event" required>
+      <option value="">選んでください</option>
+      {% for e in events %}<option value="{{ e.pk }}"{% if e == event %} selected{% endif %}>{{ e.name }}（{{ e.get_status_display }}）</option>{% endfor %}
+    </select>
+    <button class="tool-btn" type="submit">{% if event %}切り替える{% else %}開く{% endif %}</button>
+  </div>
+</form>
+{% else %}<p>コードを発行できるイベントがありません。準備中か販売中で、販売終了日を過ぎていないイベントが対象です。</p>{% endif %}
+
+{% if event %}
+{% if event.status == "draft" %}<p class="tool-note">このイベントはまだ公開していません。コードの発行と印刷はできますが、イベントを公開するまで、購入者がコードを入れても使えません。</p>{% endif %}
+{% if not site.email and not site.phone %}<p class="tool-note">サイト設定の問い合わせ先が空です。紙に連絡先が印刷されないので、先に入れてください。</p>{% endif %}
+{% if not has_albums and not form.errors %}<p>このイベントにはアルバムがありません。先にアルバムを追加してください。</p>{% else %}
+<form method="post" class="tool-form" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="event" value="{{ event.pk }}"><input type="hidden" name="nonce" value="{{ nonce }}">
+  {% if form.errors %}<p class="tool-error" role="alert">入力を確かめてください。まだ発行していません。</p>{% endif %}
+  <fieldset class="tool-checks"{% if form.albums.errors %} aria-describedby="albums-error"{% endif %}>
+    <legend>{{ form.albums.label }}</legend>
+    {% for c in form.albums %}<label>{{ c.tag }}<span>{{ c.choice_label }}</span></label>{% endfor %}
+    {% if form.albums.errors %}<p class="tool-error" id="albums-error">{{ form.albums.errors.0 }}</p>{% endif %}
+  </fieldset>
+  {% for field in form %}{% if field.name != "albums" %}
+  <div class="tool-field">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    {% if field.errors %}<p class="tool-error" id="{{ field.auto_id }}_error">{{ field.errors.0 }}</p>{% endif %}
+    <p class="tool-quiet" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>
+  </div>{% endif %}{% endfor %}
+  <p class="tool-note"><strong>コードは、次の画面で一度だけ表示します。</strong>閉じると二度と表示できません。すぐに印刷できる時に発行してください。</p>
+  <div class="tool-actions"><button class="tool-btn tool-btn-main" type="submit">発行して印刷へ進む</button></div>
+</form>
+{% endif %}{% endif %}
+</div>
+{% endblock %}

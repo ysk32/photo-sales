@@ -1,0 +1,3 @@
+<div id="checking-poll"{% if not late %} class="poll-idle"{% endif %} role="status" hx-get="{% url 'checkout_return' %}?order={{ order.number }}&amp;poll={% if late %}late{% else %}1{% endif %}" hx-trigger="every {% if late %}30s{% else %}4s{% endif %}" hx-swap="outerHTML">
+{% if late %}<div class="notice"><strong>確認に時間がかかっています。</strong><p>もう一度支払わないでください。注文番号 {{ order.number }} を添えて、次の連絡先へお問い合わせください。</p>{% include "includes/contact.html" %}</div>{% endif %}
+</div>

@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import Count
 from django.template.loader import render_to_string
 from django.utils import timezone
 from procrastinate import RetryStrategy
@@ -33,7 +34,13 @@ def send_email(message_id):
         first = order.items.filter(grant__isnull=False).select_related("grant").first()
         context["grant"] = first.grant if first else None
     else:
-        context["attention_count"] = Order.objects.exclude(attention_reason=None).count()
+        waiting = Order.objects.exclude(attention_reason=None)
+        context["attention_count"] = waiting.count()
+        labels = dict(Order.ATTENTION)
+        context["attention"] = [
+            (labels[row["attention_reason"]], row["n"])
+            for row in waiting.order_by().values("attention_reason").annotate(n=Count("pk"))
+        ]
         context["now"] = timezone.now()
     subject, _, body = render_to_string(f"mail/{message.kind}.txt", context).lstrip().partition("\n")
     try:

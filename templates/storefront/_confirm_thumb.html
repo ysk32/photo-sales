@@ -1,0 +1,1 @@
+<li><span class="mat"><img src="{% url 'photo_media' photo.pk 'thumb' %}" alt="" width="110" height="76" loading="lazy"></span><span class="tag">{{ photo.tag }}</span>{% if photo.pk|stringformat:"s" in purchased %}<span class="muted">購入済み</span>{% endif %}</li>

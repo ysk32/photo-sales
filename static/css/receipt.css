@@ -1,0 +1,30 @@
+/* B10 領収書。A4縦1枚に収める。 */
+
+.receipt-to { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 12px; }
+.receipt-to select { min-height: 52px; padding: 0 10px; border: 2px solid var(--ink); border-radius: 6px; background: #fff; }
+
+.receipt { border: 1px solid var(--ink); padding: 24px 20px; font-size: 15px; display: flex; flex-direction: column; gap: 18px; }
+.receipt h2 { text-align: center; font-size: 26px; letter-spacing: .3em; text-indent: .3em; }
+.receipt-meta { align-self: flex-end; }
+.receipt-meta div { display: flex; gap: 12px; justify-content: flex-end; }
+.receipt-name { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-height: 40px; border-bottom: 1px solid var(--ink); font-size: 19px; }
+.receipt-name span:last-child { flex-shrink: 0; }
+.receipt-amount { background: var(--mat); padding: 12px; text-align: center; font-size: 30px; font-weight: 700; line-height: 1.3; }
+.receipt-amount small { font-size: 15px; font-weight: 400; }
+.receipt-refund { border: 2px solid var(--ink); padding: 8px 12px; text-align: center; font-weight: 700; }
+.receipt table { width: 100%; border-collapse: collapse; }
+.receipt caption { text-align: left; font-weight: 700; padding-bottom: 4px; }
+.receipt th, .receipt td { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; }
+.receipt th:first-child, .receipt td:first-child { text-align: left; }
+.receipt th { color: var(--muted); }
+.receipt-tags { font-size: 13px; color: var(--muted); }
+.receipt-tax { align-self: flex-end; width: min(100%, 280px); }
+.receipt-tax div { display: flex; justify-content: space-between; gap: 12px; }
+.receipt address { align-self: flex-end; display: flex; flex-direction: column; font-style: normal; text-align: right; }
+
+@page { size: A4 portrait; margin: 16mm; }
+@media print {
+  .receipt-page { display: block; min-height: 0; font-size: 11pt; }
+  .receipt-page .page { max-width: none; padding: 0; display: block; }
+  .receipt { break-inside: avoid; padding: 10mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

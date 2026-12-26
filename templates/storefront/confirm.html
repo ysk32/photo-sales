@@ -1,0 +1,60 @@
+{% extends "base.html" %}{% load static humanize %}
+{% block title %}{% if errors %}入力の確認: {% endif %}注文内容の確認{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'css/purchase.css' %}">{% endblock %}
+{% block band %}<a class="back" href="{% url 'cart' event.pk %}">カートへ戻る</a><h1>注文内容の確認</h1><p>{{ event.name }}</p>{% endblock %}
+{% block main %}
+{% if problem or changes or errors %}<div class="stack" role="alert" tabindex="-1" autofocus>
+{% if problem == "unavailable" %}<div class="notice"><strong>支払い画面を開けませんでした。</strong><p>今回の注文は確定しておらず、請求もありません。少し待ってから、もう一度ボタンを押してください。続く時は<a class="inline-target" href="{% url 'about' %}#contact">お問い合わせ</a>ください。</p></div>{% endif %}
+{% if changes %}<div class="notice"><strong>注文の内容が変わりました。</strong><ul class="changes">{% for line in changes %}<li>{{ line }}</li>{% endfor %}</ul><p>まだ注文していません。下の内容でよければ、もう一度ボタンを押してください。</p></div>
+{% elif problem == "changed" or problem == "reopened" %}<div class="notice"><strong>まだ支払い画面へ進んでいません。</strong><p>下の内容を確かめて、もう一度ボタンを押してください。</p></div>{% endif %}
+{% if errors %}<div class="notice"><strong>メールアドレスを確認してください。</strong><p><a href="#{% if errors.email %}email{% elif errors.email2 %}email2{% else %}email-choice{% endif %}">入力欄へ移動</a></p></div>{% endif %}
+</div>{% endif %}
+
+<section class="stack" aria-labelledby="items-title">
+<h2 id="items-title" class="visually-hidden">注文する写真</h2>
+<ul class="thumbs">{% for photo in first_photos %}{% include "storefront/_confirm_thumb.html" %}{% endfor %}</ul>
+{% if more_photos %}<details><summary>残り{{ more_photos|length }}枚を表示</summary><ul class="thumbs">{% for photo in more_photos %}{% include "storefront/_confirm_thumb.html" %}{% endfor %}</ul></details>{% endif %}
+<p class="cart-line"><span>{{ cart.product.name }}</span><span>{{ cart.unit_price|intcomma }}円 × {{ cart.count }}枚</span></p>
+<p class="total"><span>{{ cart.count }}枚の合計（税込）</span><strong>{{ cart.total|intcomma }}円</strong></p>
+</section>
+
+<form method="post" class="confirm-form" novalidate data-once>{% csrf_token %}
+<input type="hidden" name="form_token" value="{{ form_token }}" autocomplete="off">
+<input type="hidden" name="shown_total" value="{{ cart.total }}" autocomplete="off">
+<input type="hidden" name="shown_count" value="{{ cart.count }}" autocomplete="off">
+<input type="hidden" name="shown_unit" value="{{ cart.unit_price }}" autocomplete="off">
+<section class="stack">
+<div><h2>写真の受け取り先</h2><p class="muted">写真を保存するためのリンクを、このメールに送ります。</p></div>
+<div class="field"><label for="email">メールアドレス</label>
+<input id="email" name="email" type="text" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" required value="{{ values.email }}"{% if errors.email %} aria-invalid="true" aria-describedby="email-error"{% endif %}>
+{% if errors.email %}<p class="error" id="email-error">{{ errors.email }}</p>{% endif %}</div>
+<div class="field"><label for="email2">メールアドレス（確認のためもう一度）</label>
+<input id="email2" name="email2" type="text" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" required value="{{ values.email2 }}" aria-describedby="email2-error"{% if errors.email2 %} aria-invalid="true"{% endif %}>
+<p class="error" id="email2-error" aria-live="polite">{{ errors.email2 }}</p></div>
+{% if suggestion %}<fieldset class="choices" id="email-choice" tabindex="-1"><legend>{{ errors.email_choice }}</legend>
+<label><input type="radio" name="email_choice" value="fix"><span><strong>{{ suggestion }}</strong> に直す</span></label>
+<label><input type="radio" name="email_choice" value="keep"><span><strong>{{ values.email }}</strong> のままにする</span></label>
+</fieldset>{% endif %}
+</section>
+
+<section><h2>お支払いと受け取り</h2>
+<dl class="facts">
+<div><dt>支払方法</dt><dd>{{ terms.payment_method }}</dd></div>
+<div><dt>支払時期</dt><dd>次の画面でカードの支払いを確定した時</dd></div>
+<div><dt>受け取り</dt><dd>支払いの確認後、すぐにダウンロードできます。送料はかかりません</dd></div>
+<div><dt>申込期間</dt><dd>{{ event.sales_end_at|date:"Y年n月j日（D）H:i" }}まで</dd></div>
+<div><dt>保存の期限</dt><dd>支払いの確認から{{ terms.download_days }}日間、写真1枚につき{{ terms.download_max_count }}回まで</dd></div>
+<div><dt>取消・返金</dt><dd class="prose">{{ terms.refund_policy_text }}</dd></div>
+</dl></section>
+
+<p><a class="inline-target" href="{% url 'terms' %}">利用規約</a>と<a class="inline-target" href="{% url 'privacy' %}">プライバシーポリシー</a>をご確認ください。</p>
+
+<div class="stack">
+<p class="total"><span>{{ cart.count }}枚の合計（税込）</span><strong>{{ cart.total|intcomma }}円</strong></p>
+<button class="btn btn-primary" data-busy="支払い画面を開いています…">注文を確定して支払いへ進む</button>
+<p class="visually-hidden" role="status" data-busy-status></p>
+<p class="muted">支払いが終わるまで請求はありません。カード番号は次の画面（Stripe）で入力します。</p>
+</div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/purchase.js' %}" defer></script>{% endblock %}

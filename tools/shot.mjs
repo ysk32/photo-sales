@@ -5,6 +5,16 @@
 import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
 import { readFileSync, mkdirSync } from "node:fs";
+import { createHmac } from "node:crypto";
+// {"totp":["#id_code","秘密の値"]} で、認証アプリの6桁を計算して入れる
+function totp(secret) {
+  const bits = [...secret].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const t = Buffer.alloc(8);
+  t.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const h = createHmac("sha1", key).update(t).digest();
+  return String((h.readUInt32BE(h[19] & 15) & 0x7fffffff) % 1000000).padStart(6, "0");
+}
 const root = execSync("npm root -g").toString().trim();
 const { chromium } = createRequire(`${root}/x.js`)("playwright");
 const plan = JSON.parse(readFileSync(process.argv[2], "utf8"));
@@ -18,6 +28,7 @@ page.on("response", (r) => r.status() >= 500 && console.log(`[${r.status()}] ${r
 for (const s of plan.steps) {
   if (s.goto) await page.goto(s.goto, { waitUntil: "networkidle" });
   if (s.fill) await page.fill(...s.fill);
+  if (s.totp) await page.fill(s.totp[0], totp(s.totp[1]));
   if (s.select) await page.selectOption(...s.select);
   if (s.files) await page.setInputFiles(...s.files);
   if (s.press) await page.keyboard.press(s.press);

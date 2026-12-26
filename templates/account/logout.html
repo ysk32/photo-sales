@@ -1,0 +1,8 @@
+{% extends "account/_page.html" %}
+{% block title %}ログアウト{% endblock %}
+{% block heading %}ログアウト{% endblock %}
+{% block account %}
+<p>管理画面からログアウトします。</p>
+<form method="post" action="{% url 'account_logout' %}">{% csrf_token %}{{ redirect_field }}<button class="btn btn-primary">ログアウトする</button></form>
+<a class="btn btn-secondary" href="{% url 'admin:index' %}">管理画面へ戻る</a>
+{% endblock %}

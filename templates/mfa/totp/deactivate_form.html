@@ -1,0 +1,10 @@
+{% extends "account/_page.html" %}
+{% block title %}認証アプリの登録し直し{% endblock %}
+{% block heading %}認証アプリを登録し直す{% endblock %}
+{% block account %}
+<p>今の登録と復旧コードは使えなくなります。続けて新しい登録を行い、終わるまで管理画面は開けません。新しく使う端末を手元に用意してから進んでください。</p>
+<form method="post" action="{% url 'mfa_deactivate_totp' %}" class="stack">{% csrf_token %}
+{% include "account/_errors.html" %}
+<button class="btn btn-primary">今の登録を外して進む</button></form>
+<a class="btn btn-secondary" href="{% url 'mfa_index' %}">やめる</a>
+{% endblock %}

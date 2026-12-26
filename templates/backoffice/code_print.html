@@ -1,0 +1,42 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block bodyclass %}{{ block.super }} is-slips{% endblock %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/tools.css' %}">{% endblock %}
+{% block extrahead %}{{ block.super }}<script src="{% static 'js/codes.js' %}" defer></script>{% endblock %}
+{% block breadcrumbs %}<ol class="breadcrumbs">
+<li><a href="{% url 'admin:index' %}">ホーム</a></li>
+<li><a href="{% url 'code_issue' %}">コードの発行と印刷</a></li>
+<li aria-current="page">{{ title }}</li>
+</ol>{% endblock %}
+{% block content %}
+<div class="tool" id="slips">
+  <div class="tool-print-head">
+    <p class="tool-note"><strong>この画面を閉じると、コードは二度と表示できません。</strong>今すぐ印刷するか、印刷の画面でPDFに保存してください。</p>
+    {% if event.status == "draft" %}<p class="tool-note">イベントを公開するまで、このコードは使えません。配る前に公開してください。</p>{% endif %}
+    <p>{{ event.name }}のコードを{{ count }}枚発行しました（A4で{{ sheets|length }}ページ{% if label %}、用途「{{ label }}」{% endif %}）。</p>
+    <div class="tool-actions" id="print-actions" hidden>
+      <button class="tool-btn tool-btn-main" type="button" id="print">印刷する</button>
+      <button class="tool-btn" type="button" id="printed" hidden>紙かPDFを確認した</button>
+    </div>
+    <p class="tool-live" id="print-live" role="status"></p>
+    <noscript><p>ブラウザのメニューの「印刷」から印刷してください。</p></noscript>
+  </div>
+  {% for sheet in sheets %}<div class="slip-sheet">
+    {% for s in sheet %}<section class="slip" aria-label="コード {{ s.code }}">
+      <div class="slip-head"><h2>{{ event.name }}</h2><p>{{ album_names }}</p></div>
+      <div class="slip-main">
+        <div class="slip-qr">{{ s.qr }}</div>
+        <div class="slip-text">
+          <p class="slip-label">アクセスコード</p>
+          <p class="slip-code">{{ s.code }}</p>
+          <p>スマートフォンのカメラで左のQRを読み取るか、{{ address }} を開いてコードを入れると、写真を見て購入できます。</p>
+        </div>
+      </div>
+      <div class="slip-foot">
+        <p><strong>{% if expires_at %}コードの期限 {{ expires_at|date:"Y年n月j日(D) H:i" }}{% else %}販売終了 {{ event.sales_end_at|date:"Y年n月j日(D) H:i" }}{% endif %}</strong></p>
+        <p>問い合わせ {{ site.seller_name }} {{ site.email }} {{ site.phone }}</p>
+      </div>
+    </section>{% endfor %}
+  </div>{% endfor %}
+</div>
+{% endblock %}
