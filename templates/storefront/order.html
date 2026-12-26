@@ -24,7 +24,7 @@
 <section aria-labelledby="photos-title"><h2 id="photos-title" class="visually-hidden">購入した写真</h2>
 <ul class="photo-rows">{% for item in items %}
 <li class="photo-row">
-{% if item.state == "photo_deleted" %}<span class="mat mat-empty" aria-hidden="true"></span>
+{% if item.state == "photo_deleted" or not item.photo.thumb_key %}<span class="mat mat-empty" aria-hidden="true"></span>
 {% else %}<span class="mat"><img src="{% url 'order_thumb' order.number item.pk %}" alt="写真 {{ item.tag }}" width="96" height="80" loading="lazy"></span>{% endif %}
 <div class="photo-row-body cart-line"><div><span class="tag">{{ item.tag }}</span>{% if item.state == "ok" %}<p class="saved" data-saved hidden>保存を<wbr>始めました</p>{% endif %}
 {% if item.state == "photo_deleted" %}<p>この写真は削除されたため、保存できません。</p>

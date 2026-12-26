@@ -75,7 +75,9 @@ def _has_grants(order):
 
 def _grants(order):
     """{ID: (期限, 使った回数)}"""
-    rows = DownloadGrant.objects.filter(order_item__order=order, revoked_at=None)
+    rows = DownloadGrant.objects.filter(order_item__order=order, revoked_at=None).exclude(
+        order_item__photo__visibility="deleted"
+    )
     return {pk: (end, used) for pk, end, used in rows.values_list("pk", "expires_at", "used_count")}
 
 
@@ -169,6 +171,7 @@ class OrderAdmin(OperatorAdmin):
 
     @operation("リンクを送り直す", form=ResendForm, when=lambda o: o.payment_status in PAID, confirm=lambda o: [
         f"今の宛先: {o.buyer_email or 'なし'}",
+        *([] if _grants(o) else ["この注文の写真は削除されています。リンクを送っても、写真は保存できません。"]),
         "新しいリンクを送ります。前に送ったリンクは使えなくなります。",
         "購入者本人からの依頼か、注文番号や購入日で確かめてから送ってください。",
     ])
@@ -180,7 +183,7 @@ class OrderAdmin(OperatorAdmin):
         record(request, "order_link_resent", order)
         return "宛先を直して、新しいリンクを送ります。" if new else "新しいリンクを送ります。"
 
-    @operation("期限と回数を延ばす", form=ExtendForm, when=_has_grants, confirm=lambda o: [
+    @operation("期限と回数を延ばす", form=ExtendForm, when=lambda o: _has_grants(o) and bool(_grants(o)), confirm=lambda o: [
         f"今の期限: {deadline_text(o)}",
         "この注文の写真すべてに反映します。今の期限の方が後なら、期限は変わりません。",
     ])

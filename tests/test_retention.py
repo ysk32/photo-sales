@@ -240,3 +240,34 @@ def test_daily_jobs_run_in_a_worker(shop, album, client, run_jobs, bucket):
     with connection.cursor() as c:
         c.execute("select task_name, status::text from procrastinate_jobs where task_name like 'purge%'")
         assert sorted(c.fetchall()) == [("purge_expired_events", "succeeded"), ("purge_old_records", "succeeded")]
+
+
+def test_after_purge_buyer_sees_expired_and_operator_cannot_extend(shop, client, operator):
+    """期限が過ぎてから消えた写真は「期限切れ」。期限だけを延ばして、使えない案内を送らない。"""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from photosales import workflows
+    from photosales.catalog.models import Photo
+    from photosales.delivery.models import DownloadGrant
+    from photosales.delivery.services import EXPIRED, PHOTO_DELETED, grant_state
+
+    order = shop.order(client, shop.album(shop.event()), count=2)
+    now = timezone.now()
+    DownloadGrant.objects.update(expires_at=now - timedelta(days=1))
+    first, second = order.items.select_related("photo", "grant", "order")
+    Photo.objects.filter(pk=first.photo_id).update(visibility="deleted", deleted_at=now, thumb_key=None, files_purged_at=now)
+    Photo.objects.filter(pk=second.photo_id).update(visibility="deleted", deleted_at=now - timedelta(days=2))
+    states = [grant_state(i) for i in order.items.select_related("photo", "grant", "order")]
+    assert states == [EXPIRED, PHOTO_DELETED]
+    assert client.get(f"/orders/{order.number}/").status_code == 200
+    workflows.extend_grants(order, days=30, reset_count=True)
+    assert not DownloadGrant.objects.filter(expires_at__gt=now).exists()
+
+
+@pytest.mark.parametrize("path", ["/o/SECRET", "/%6F/SECRET", "/o%2FSECRET", "/O/SECRET?x=1"])
+def test_token_is_hidden_in_every_spelling(path):
+    from photosales.core.logs import hide_tokens
+
+    assert "SECRET" not in hide_tokens(f'"GET {path} HTTP/1.1" 302')

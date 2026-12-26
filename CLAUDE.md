@@ -28,8 +28,10 @@
 
 ```sh
 docker compose up -d          # PostgreSQLとS3互換サーバー
+export PS_DEBUG=1             # 付けないと本番の設定になり、足りない値を示して止まる
 uv sync
 uv run python manage.py migrate
+uv run python manage.py createcachetable
 uv run python manage.py seed_demo      # 見本データ。運営者とアクセスコードが表示される
 uv run python manage.py runserver
 uv run python manage.py procrastinate worker   # 画像処理とメール（var/mail に出る）
@@ -37,3 +39,30 @@ uv run python -m pytest
 ```
 
 `PS_DB` でDB名を変えると、試験や複数のサーバーを並行して動かせる。画面の確認は `node tools/shot.mjs 手順.json 出力先`（はみ出しとCSP違反も報告する）。
+
+試験は速くするため、ファイルごとに `PS_DB` を変えて並行に回せる。模擬の決済・メールは `config/settings_test.py` が選ぶ。本番の環境変数は README.md。
+
+## 画面を作る時の進め方（検証ループ）
+
+1. 画面をまとまりに分け、担当ファイルが重ならないように `.claude/agents/screen-builder.md` に任せる。共通部分（models、workflows、settings、app.css）は、まとめ役だけが直す。
+2. 作った人とは別に `screen-verifier.md`（操作と見た目）と `security-verifier.md`（権限・決済・個人情報）が、動く画面で確かめる。検証役はコードを直さない。
+3. 指摘は `fixer.md` に渡す。再現してから直し、試験を足す。担当を決められない種類の問題（例: 保存期限の処理）は、専任の役を新しく作る。
+4. 「止める」「直す」の指摘がなくなるまで2〜3を繰り返す。同時に動かす役ごとに `PS_DB`・`PS_S3_BUCKET`・ポートを分ける。
+
+## 状態（2026-12-26）
+
+- 実装済み: B01〜B10、L01〜L04、A01〜A16、メール4種、画像処理、保存期限の自動削除。3回の検証ループを終え、「止める」指摘は残っていない。
+- UIレビューの残り8点は「8番（画像のブラウザ保存）以外」を入れた。内訳と理由は docs/screens.md。
+- まだ確かめていない: Stripeとの実通信（テスト用APIキーが要る）、iPhone・Androidの実機、LINE等の中のブラウザ、読み上げソフト、紙への印刷。
+- 未実装: 直近30日の返金の照合、容量の確認と通知、準備中のまま保存期限を過ぎたイベントの削除（状態遷移の表に移り方がない）、撮影日時（`Photo.taken_at`）の取り込み。
+- 公開前に専門家の確認が要る: 記録の保管期間、特定商取引法・規約・プライバシーポリシーのひな形（`photosales/backoffice/legal_templates/`）。
+
+## はまりやすい点
+
+- Django 6.1のメール設定は `MAILERS`。S3は `signature_version: "s3v4"` が必須。Stripeは `allowed_payment_method_types`。
+- 一覧の絞り込みは `backoffice/filters.py` を使う。標準の `RelatedOnlyFieldListFilter` は候補が1つだと消え、別のイベントの行が混ざる。
+- ジョブを足したら `backoffice/names.py` に日本語名を足す。
+- 標準のセッションに戻さない（`core/sessions.py`）。複数のタブが同時に保存すると、互いの変更が消える。
+- 支払い画面から「戻る」で壊れないよう、入力エラーはPOSTの応答で出さず、GETへ転送する。
+- 日本語のファイル名を確かめる時は `LC_ALL=C.UTF-8` を付けてブラウザを動かす。付けないと `download` になる。
+- 開発用のSeaweedFSは `-volume.max` が小さいと、バケットが増えた時に書き込みが500になる。

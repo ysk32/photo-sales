@@ -37,7 +37,9 @@ def grant_state(item, now=None):
     now = now or timezone.now()
     order, grant = item.order, getattr(item, "grant", None)
     if item.photo.visibility == "deleted":
-        return PHOTO_DELETED
+        # 期限が過ぎた後に消しただけなら、購入者には期限切れと伝える（保存期限の自動削除など）
+        gone_at = item.photo.deleted_at or now
+        return EXPIRED if grant and grant.expires_at <= gone_at else PHOTO_DELETED
     if grant is None:
         return NOT_READY
     if order.payment_status != "paid" or order.fulfillment_status != "fulfilled" or grant.revoked_at:

@@ -126,7 +126,7 @@ input[type="color"] { width: 88px; height: 44px; padding: 3px; }
 label.check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; width: auto; }
 .legal-tools { margin: 8px 0 0; }
 .legal-tools [hidden], button.op[hidden] { display: none; }
-#sitesettings_form .form-row textarea.legal-filled { height: 30em; }
+#sitesettings_form .form-row textarea.legal-filled { height: 30em; max-height: none; }
 .legal-left { margin: 8px 0 0; padding: 0; color: var(--error-fg); font-weight: 700; }
 .legal-left:empty { display: none; }
 

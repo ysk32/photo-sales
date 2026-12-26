@@ -1,6 +1,6 @@
 import re
 
-ORDER_LINK = re.compile(r"/o/[^/\s?#\"']+")
+ORDER_LINK = re.compile(r"/(?:o|%6f)(?:/|%2f)[^/\s?#\"']+", re.IGNORECASE)
 
 
 def hide_tokens(text):

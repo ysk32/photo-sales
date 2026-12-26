@@ -375,7 +375,9 @@ def resolve_attention(order):
 def extend_grants(order, *, days=None, reset_count=False):
     """期限を今からdays日に延ばす。reset_count=Trueなら使った回数を0に戻す。"""
     _lock(order.pk)
-    grants = DownloadGrant.objects.filter(order_item__order=order, revoked_at=None)
+    grants = DownloadGrant.objects.filter(order_item__order=order, revoked_at=None).exclude(
+        order_item__photo__visibility="deleted"
+    )
     if days:
         until = timezone.now() + timedelta(days=days)
         grants.filter(expires_at__lt=until).update(expires_at=until)

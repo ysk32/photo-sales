@@ -42,7 +42,9 @@ def send_email(message_id):
         message.save()
     if order:
         context["items"] = order.items.select_related("grant")
-        first = order.items.filter(grant__isnull=False).select_related("grant").first()
+        # 削除した写真や取り消したDL権の期限を、使える期限として案内しない
+        usable = order.items.filter(grant__revoked_at=None, grant__isnull=False)
+        first = usable.exclude(photo__visibility="deleted").select_related("grant").first()
         context["grant"] = first.grant if first else None
     else:
         context |= _waiting_work()
