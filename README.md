@@ -1,8 +1,12 @@
 # photo-sales
 
+> **開発中。実際の販売での運用は、まだ確かめていない。** Stripeとの実通信もスマートフォンの実機も未確認で、詳しくは[まだ確かめていないこと](#まだ確かめていないこと)にある。
+>
+> 同梱している規約・プライバシーポリシー・特定商取引法の表記・返金条件は、書き始めるためのひな形で、**法律の専門家の確認を受けていない**。そのまま公開せず、自分の事業に合わせて直し、専門家の確認を受けてから使う。
+
 学校・園、イベント、フォトスタジオ向けの、限定公開型の写真販売システム。購入者はアクセスコードで許可されたアルバムだけを見て、写真を選び、カードで支払ってダウンロードする。
 
-Python 3.12以上 / Django 6.1 / PostgreSQL / S3互換ストレージ / Stripe Checkout。ライセンスは [MIT](LICENSE)。
+Python 3.12以上 / Django 6.1 / PostgreSQL / S3互換ストレージ / Stripe Checkout。ライセンスは [MIT](LICENSE)。同梱しているJavaScriptのライセンスは [static/vendor](static/vendor/README.md)。脆弱性の知らせ方は [SECURITY.md](SECURITY.md)。
 
 設計: [アーキテクチャ](docs/architecture.md) / [画面一覧](docs/screens.md) / [テーブル定義](docs/database.md) / [状態遷移](docs/state-transitions.md)
 
@@ -50,6 +54,7 @@ uv run python manage.py procrastinate worker   # 別のターミナルで。画�
 | `PS_S3_BUCKET` / `PS_S3_REGION` / `PS_S3_ADDRESSING_STYLE` | `photosales` / `us-east-1` / `path` | バケット |
 | `PS_S3_PUBLIC_ENDPOINT` | `PS_S3_ENDPOINT` と同じ | ブラウザから見える保存先のURL |
 | `PS_SMTP_PORT` / `PS_SMTP_USER` / `PS_SMTP_PASSWORD` | `587` / 空 / 空 | STARTTLSで送る |
+| `PS_STORAGE_LIMIT_GB` | `0` | 保存先の容量の上限（GB）。1日1回使用量を数え、80%と95%を超えた時に運営者へメールで知らせる。`0` なら使用量だけを管理画面に出し、知らせない |
 | `PS_CSRF_TRUSTED_ORIGINS` / `PS_SSL_REDIRECT` / `PS_STATIC_ROOT` | 空 / `1` / `staticfiles` | |
 
 鍵は `python -c "import secrets; print(secrets.token_urlsafe(48))"` で1つずつ別に作り、DBのバックアップとは別の場所に控える。
@@ -84,10 +89,10 @@ gunicornのアクセスログは初期設定では出ない。`--access-logfile`
 
 ## 自動で消すもの
 
-イベントの「写真の保存期限」を過ぎると、ダウンロードの期限が残っていないことを確かめて、写真のファイルを原本も含めてすべて消す。元に戻せないので、原本は別に保管する。準備中のまま期限を過ぎたイベントは消さない。記録の保管期間は[テーブル定義](docs/database.md)の9。注文の記録は、法令上の期間を専門家に確認するまで自動では消さない。
+イベントの「写真の保存期限」を過ぎると、ダウンロードの期限が残っていないことを確かめて、写真のファイルを原本も含めてすべて消す。元に戻せないので、原本は別に保管する。販売を始めないまま（準備中のまま）期限を過ぎたイベントも同じように消す。記録の保管期間は[テーブル定義](docs/database.md)の9。注文の記録は、法令上の期間を専門家に確認するまで自動では消さない。
 
 ## まだ確かめていないこと
 
 - Stripeとの実際の通信。手元の模擬の決済でだけ確かめた。
 - スマートフォンの実機。
-- 特定商取引法の表示、保管期間などの法令への適合。公開前に専門家の確認を受ける。
+- 規約などのひな形、特定商取引法の表示、保管期間などの法令への適合。公開前に専門家の確認を受ける。

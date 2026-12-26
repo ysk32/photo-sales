@@ -28,7 +28,7 @@ from photosales.backoffice.access import operator_required
 from photosales.backoffice.admin_settings import contrast_with_white
 from photosales.backoffice.names import JOBS
 from photosales.catalog.models import DeletionRequest, Event, Photo, Product
-from photosales.core.models import AuditLog, SiteSettings
+from photosales.core.models import AuditLog, SiteSettings, StorageUsage
 from photosales.ordering.models import EmailMessage
 from photosales.ordering.services import ADDRESS_CHANGED
 from photosales.payment.models import WebhookEvent
@@ -862,3 +862,20 @@ def test_internal_values_are_not_shown(world, client):
     client.post(op(photo, "delete_photo"))
     detail = body(client.get(change(photo)))
     assert "削除日時" in detail and "Deleted at" not in detail
+
+
+def test_dashboard_shows_storage_usage(staff, site, settings):
+    assert "保存先の使用量" not in body(staff.get(HOME))  # まだ数えていない
+    StorageUsage.objects.create(bytes=85 * 1024**3, files=9, measured_at=timezone.now())
+    page = body(staff.get(HOME))
+    assert "保存先の使用量" in page and "対応することはありません" in page  # 上限を決めていない
+    settings.STORAGE_LIMIT_BYTES = 100 * 1024**3
+    page = body(staff.get(HOME))
+    assert "の85%" in page and "保存先の容量の上限に近づいています" in page
+
+
+def test_expired_draft_says_the_photos_will_be_deleted(staff, shop):
+    event, now = shop.event(status="draft"), timezone.now()
+    Event.objects.filter(pk=event.pk).update(sales_end_at=now - timedelta(days=2), purge_after=now - timedelta(days=1))
+    page = body(staff.get(change(event)))
+    assert "次の定期の処理" in page and "自動では削除しません" not in page

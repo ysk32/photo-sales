@@ -77,6 +77,16 @@ def list_keys(prefix):
         yield from (row["Key"] for row in page.get("Contents", []))
 
 
+def usage():
+    """保存先にある全ファイルの (大きさの合計, 数)。"""
+    total = count = 0
+    for page in internal().get_paginator("list_objects_v2").paginate(Bucket=_bucket()):
+        rows = page.get("Contents", [])
+        total += sum(row["Size"] for row in rows)
+        count += len(rows)
+    return total, count
+
+
 def delete(*keys):
     for key in filter(None, keys):
         internal().delete_object(Bucket=_bucket(), Key=key)

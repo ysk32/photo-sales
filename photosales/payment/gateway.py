@@ -106,6 +106,17 @@ class StripeGateway:
         page = self.client.v1.disputes.list({"payment_intent": intent, "limit": 100})
         return [DisputeInfo(d.id, d.status) for d in page.auto_paging_iter()]
 
+    def recent_refunds(self, since):
+        """since以降に始まった返金を (payment_intent, RefundInfo) で、すべて順に返す。"""
+        page = self.client.v1.refunds.list({"created": {"gte": int(since.timestamp())}, "limit": 100})
+        for r in page.auto_paging_iter():
+            yield r.payment_intent, RefundInfo(r.id, r.amount, r.status)
+
+    def recent_disputes(self, since):
+        page = self.client.v1.disputes.list({"created": {"gte": int(since.timestamp())}, "limit": 100})
+        for d in page.auto_paging_iter():
+            yield d.payment_intent, DisputeInfo(d.id, d.status)
+
     @staticmethod
     def dashboard_url(payment):
         """運営者が返金するためのStripeの画面。"""

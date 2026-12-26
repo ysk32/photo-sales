@@ -63,6 +63,14 @@ erDiagram
 | watermark_text | varchar(100) | |
 | download_days / download_max_count | smallint | 初期値30 / 100。1以上。回数は写真1枚ごと |
 
+### storage_usage（1行だけ）
+
+| 列 | 型 | 制約・説明 |
+| --- | --- | --- |
+| bytes / files | bigint / integer | 保存先にある全ファイルの大きさと数 |
+| level | smallint | 知らせた段階（0、80、95）。同じ段階で何度も知らせないため |
+| measured_at | timestamptz | 数えた日時 |
+
 ## 4. Catalog
 
 ### price_lists
@@ -121,7 +129,7 @@ erDiagram
 | byte_size | bigint | 1以上 |
 | width / height | integer | NULL可 |
 | sha256 | bytea | NULL可。重複の警告に使う |
-| taken_at | timestamptz | NULL可 |
+| taken_at | timestamptz | NULL可。原本のEXIFの撮影日時。時差の記録がなければ日本時間とみなす。運営者の画面だけに出し、配布する画像には残さない |
 | processing_status | varchar(20) | `uploading` `queued` `processing` `ready` `rejected` `failed` |
 | visibility | varchar(20) | `hidden` `visible` `deleted` |
 | error_code | varchar(50) | NULL可 |

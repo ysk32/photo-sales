@@ -15,7 +15,7 @@ from photosales.access.services import get_scope
 from photosales.catalog.models import DeletionRequest, Event, Photo
 from photosales.core import audit, storage
 from photosales.core.locks import held_lock
-from photosales.core.models import SiteSettings
+from photosales.core.models import SiteSettings, StorageUsage
 from photosales.core.transitions import move
 from photosales.delivery.models import DownloadGrant
 from photosales.delivery.services import create_grants
@@ -68,6 +68,10 @@ class PublishBlocked(Exception):
     def __init__(self, reasons):
         super().__init__("、".join(reasons))
         self.reasons = reasons
+
+
+class ReconcileIncomplete(Exception):
+    """返金と異議申立ての照合が途中で残った。次の回でもう一度確かめる。"""
 
 
 class PurgeIncomplete(Exception):
@@ -275,6 +279,56 @@ def sync_reversals(payment_id):
             order.save()
             return order
     raise ConcurrentSync(payment_id)
+
+
+REVERSAL_DAYS = timedelta(days=30)
+
+
+def reconcile_reversals():
+    """通知が届かなかった返金と異議申立てを拾い、取り直した注文の数を返す。1件の失敗で止めない。
+
+    直近30日に始まったものと、手元で終わっていないものを見る。手元の記録と違う注文だけを取り直す。
+    同じなのに取り直すと、運営者が解消した要対応がまた立つ。
+    """
+    gateway, since = get_gateway(), timezone.now() - REVERSAL_DAYS
+    remote = [*gateway.recent_refunds(since), *gateway.recent_disputes(since)]
+    known = _known_reversals(id__in=[info.id for _, info in remote])
+    intents = {intent for intent, info in remote if intent and known.get(info.id) != info.status}
+    # ほかのサービスの支払いは、ここで対象から外れる
+    changed = set(
+        Payment.objects.filter(status="succeeded", payment_intent_id__in=intents).values_list("pk", flat=True)
+    )
+    unfinished = Payment.objects.filter(
+        Q(refunds__status__in=["pending", "requires_action"]) | Q(disputes__closed_at=None, disputes__isnull=False),
+        status="succeeded",
+    ).exclude(pk__in=changed).distinct()
+    errors = []
+    for payment in unfinished:
+        try:
+            current = [*gateway.list_refunds(payment.payment_intent_id), *gateway.list_disputes(payment.payment_intent_id)]
+            if {info.id: info.status for info in current} != _known_reversals(payment=payment):
+                changed.add(payment.pk)
+        except Exception as exc:
+            errors.append(f"{payment.pk}: {type(exc).__name__}")
+    synced = 0
+    for pk in sorted(changed):
+        try:
+            sync_reversals(pk)
+            synced += 1
+        except Exception as exc:
+            errors.append(f"{pk}: {type(exc).__name__}")
+    if errors:
+        raise ReconcileIncomplete(f"{len(errors)}件を照合できなかった: {errors[:3]}")
+    return synced
+
+
+def _known_reversals(*, id__in=None, **where):
+    """手元にある返金と異議申立ての {StripeのID: 状態}。"""
+    found = {}
+    for model, field in ((Refund, "provider_refund_id"), (Dispute, "provider_dispute_id")):
+        limit = {} if id__in is None else {f"{field}__in": id__in}
+        found |= model.objects.filter(**limit, **where).values_list(field, "status")
+    return found
 
 
 def _apply_reversals(order, payment, refunds, disputes):
@@ -511,7 +565,7 @@ def purge_event(event):
         event = change_event_status(event, "closed")
     with transaction.atomic():
         event = Event.objects.select_for_update().get(pk=event.pk)
-        if event.status == "closed":
+        if event.status in ("closed", "draft"):  # 準備中のまま期限を過ぎたものも消す
             if event.purge_after > timezone.now() or purge_blockers(event):
                 return False
             move(event, "status", "purging", Event.TRANSITIONS)
@@ -558,7 +612,7 @@ def _purge_photo(photo_id):
 def purge_expired_events():
     """保存期限を過ぎたイベントを順に処理する。1つの失敗で、ほかを止めない。"""
     failed = []
-    due = Q(status="purging") | Q(status__in=["published", "closed"], purge_after__lte=timezone.now())
+    due = Q(status="purging") | Q(status__in=["draft", "published", "closed"], purge_after__lte=timezone.now())
     for event in Event.objects.filter(due).order_by("purge_after"):  # 削除を始めたものは、期限を延ばしても最後まで進める
         try:
             purge_event(event)
@@ -567,3 +621,20 @@ def purge_expired_events():
             failed.append(str(event.pk))
     if failed:
         raise PurgeIncomplete(f"{len(failed)}件のイベントが残りました: {failed[:3]}")
+
+
+# --- 保存先の容量（1日1回） ---
+
+def check_storage_usage():
+    """使用量を数えて記録する。上限の80%・95%を超えた時に、それぞれ1回だけ運営者へ知らせる。"""
+    size, files = storage.usage()
+    with transaction.atomic():
+        old = StorageUsage.objects.select_for_update().filter(pk=1).first()
+        seen = old.level if old else 0
+        usage = old or StorageUsage()
+        usage.bytes, usage.files, usage.measured_at = size, files, timezone.now()
+        usage.level = usage.current_level
+        usage.save()
+        if usage.level > seen:
+            queue_operator_alert()
+    return usage

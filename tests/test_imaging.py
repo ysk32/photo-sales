@@ -1,5 +1,7 @@
 """画像の検査と変換。state-transitions.md 10 の9番（位置情報が残らない）を含む。"""
 
+from datetime import UTC
+
 import pytest
 import pyvips
 
@@ -224,3 +226,36 @@ def test_visible_photo_is_not_reprocessed(shop):
     photo = shop.album(shop.event(), photos=1).photos.get()
     with pytest.raises(InvalidTransition):
         s.requeue_photo(photo)
+
+
+# --- 撮影日時 ---
+
+def shot(taken, offset=None):
+    fields = {"exif__ifd2__DateTimeOriginal": f"{taken} ({taken}, ASCII, 20 components, 20 bytes)"}
+    if offset:
+        fields["exif__ifd2__OffsetTimeOriginal"] = f"{offset} ({offset}, ASCII, 7 components, 7 bytes)"
+    return jpeg(with_exif(flat([90, 140, 200]), **fields))
+
+
+@pytest.mark.parametrize("taken, offset, expected", [
+    ("2026:05:10 10:20:30", None, "2026-05-10T01:20:30+00:00"),  # 時差がなければ日本時間
+    ("2026:05:10 10:20:30", "-05:00", "2026-05-10T15:20:30+00:00"),
+    ("2026:05:10 10:20:30", "  :  ", "2026-05-10T01:20:30+00:00"),
+    ("0000:00:00 00:00:00", None, None),
+    ("0001:01:01 00:00:00", None, None),
+    ("    :  :     :  :  ", None, None),
+])
+def test_taken_at_is_read_from_exif(taken, offset, expected):
+    value = s.read_taken_at(shot(taken, offset))
+    assert (value and value.astimezone(UTC).isoformat()) == expected
+
+
+def test_photo_without_exif_has_no_taken_at():
+    assert s.read_taken_at(jpeg(flat([1, 2, 3]))) is None
+
+
+def test_taken_at_is_saved_but_not_left_in_the_outputs(queued, files):
+    photo = s.process_photo(queued(shot("2026:05:10 10:20:30")).pk)
+    assert photo.taken_at.isoformat() == "2026-05-10T10:20:30+09:00"
+    for key in (photo.delivery_key, photo.preview_key, photo.thumb_key):
+        assert b"2026:05:10" not in files[key]

@@ -67,3 +67,12 @@ def reconcile_open_payments(timestamp=None):
             errors.append(f"{sid}: {type(exc).__name__}")
     if errors:
         raise RuntimeError(f"{len(errors)}件を照合できなかった: {errors[:3]}")
+
+
+@app.periodic(cron="10 19 * * *")  # 日本時間の4:10
+@app.task(name="reconcile_reversals", queueing_lock="reconcile_reversals")
+def reconcile_reversals(timestamp=None):
+    """返金と異議申立ての通知が届かなかった時の定期照合。"""
+    from photosales import workflows
+
+    workflows.reconcile_reversals()

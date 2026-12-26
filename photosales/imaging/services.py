@@ -4,6 +4,7 @@ import hashlib
 import logging
 import math
 import uuid
+from datetime import datetime
 
 import pyvips
 from django.conf import settings
@@ -112,6 +113,29 @@ def render(data, watermark_text):
     return _jpeg(image, 95), marked[0], marked[1], image.width, image.height
 
 
+def read_taken_at(data):
+    """原本のEXIFにある撮影日時。ない時や、カメラの時計が未設定の時はNone。
+
+    時差の記録がないカメラが多いので、その時は日本時間とみなす。
+    """
+    try:
+        image = pyvips.Image.jpegload_buffer(data)
+        values = [
+            # libvipsは「値 (値, 形式, 個数, 長さ)」の形で返す
+            image.get(f"exif-ifd2-{name}").split(" (")[0].strip() if image.get_typeof(f"exif-ifd2-{name}") else ""
+            for name in ("DateTimeOriginal", "OffsetTimeOriginal")
+        ]
+        taken = datetime.strptime(values[0], "%Y:%m:%d %H:%M:%S")
+    except (pyvips.Error, ValueError):
+        return None
+    if taken.year < 1900:
+        return None
+    try:
+        return taken.replace(tzinfo=datetime.strptime(values[1], "%z").tzinfo)
+    except ValueError:
+        return timezone.make_aware(taken)
+
+
 def process_photo(photo_id):
     """1枚を処理する。二重に動いても壊れないよう、出力先は毎回変え、最後にDBをまとめて切り替える。"""
     with transaction.atomic():
@@ -148,7 +172,7 @@ def process_photo(photo_id):
     return _finish(
         photo, started, "ready", error_code=None, original_key=original_key,
         delivery_key=keys["delivery"], preview_key=keys["preview"], thumb_key=keys["thumb"],
-        width=width, height=height, sha256=hashlib.sha256(data).digest(), attempts=0,
+        width=width, height=height, taken_at=read_taken_at(data), sha256=hashlib.sha256(data).digest(), attempts=0,
     )
 
 

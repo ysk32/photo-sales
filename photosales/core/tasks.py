@@ -33,6 +33,15 @@ def purge_old_records(timestamp=None):
     logger.info("保管期間を過ぎた記録を消しました: %s", retention.purge_old_records())
 
 
+@app.periodic(cron="40 19 * * *")  # 日本時間の4:40。消す処理の後に数える
+@app.task(name="check_storage_usage", queueing_lock="check_storage_usage")
+def check_storage_usage(timestamp=None):
+    """保存先の使用量を数え、上限に近づいたら運営者に知らせる。"""
+    from photosales import workflows
+
+    workflows.check_storage_usage()
+
+
 @app.periodic(cron="*/10 * * * *")
 @app.task(name="requeue_stalled_jobs", queueing_lock="requeue_stalled_jobs")
 def requeue_stalled_jobs(timestamp=None):

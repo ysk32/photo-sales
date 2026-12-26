@@ -169,9 +169,6 @@ def purge_notices(event):
     if event.status == "purging":
         return [("写真のファイルを削除しています。長く終わらない時は、裏側の処理に失敗がないか確かめてください。", "ジョブを見る", jobs)]
     waiting = []
-    if event.status == "draft":
-        waiting.append(("一度も販売していないイベントは、自動では削除しません。写真の一覧から削除してください。", "写真を開く",
-                        link("admin:catalog_photo_changelist", event__id__exact=event.pk)))
     orders = link("admin:ordering_order_changelist", event__id__exact=event.pk)
     last = DownloadGrant.objects.filter(
         order_item__order__event=event, revoked_at=None, expires_at__gt=now
@@ -181,7 +178,7 @@ def purge_notices(event):
         (f"{reason}。終わるまで、写真の削除を待っています。{until}", "注文を見る", orders)
         for reason in workflows.purge_blockers(event)
     ]
-    return waiting or [("保存期限を過ぎました。次の定期の処理で写真を削除します。1日たっても変わらない時は、ジョブを確かめてください。", "ジョブを見る", jobs)]
+    return waiting or [("保存期限を過ぎました。次の定期の処理（毎日3:10ごろ）で写真を削除します。残す時は、すぐに保存期限を延ばしてください。1日たっても変わらない時は、ジョブを確かめてください。", "ジョブを見る", jobs)]
 
 
 @admin.register(Event)
@@ -195,7 +192,8 @@ class EventAdmin(OperatorAdmin):
     fieldsets = [
         (None, {"fields": ["name", "shot_on", "price_list"]}),
         ("期間", {"fields": ["sales_end_at", "purge_after"], "description":
-            "販売終了を過ぎると、コードでは写真を見られなくなります。保存期限を過ぎると、写真のファイルを削除します。"}),
+            "販売終了を過ぎると、コードでは写真を見られなくなります。保存期限を過ぎると、写真のファイルを削除します。"
+            "販売を始めていないイベントも、同じように削除します。"}),
     ]
 
     def get_queryset(self, request):

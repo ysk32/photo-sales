@@ -141,6 +141,9 @@ UPLOAD_MAX_PIXELS = 100_000_000
 
 # --- 決済 ---
 # 手元では模擬の決済（photosales.devtools）を使う。Stripeの実通信はテスト用APIキーが要る
+# 保存先の容量の上限。0なら上限なし（使用量は数えるが、知らせない）
+STORAGE_LIMIT_BYTES = int(float(env("PS_STORAGE_LIMIT_GB", "0")) * 1024**3)
+
 STRIPE_API_KEY = required("PS_STRIPE_API_KEY", "")
 STRIPE_API_BASE = env("PS_STRIPE_API_BASE", "")
 STRIPE_WEBHOOK_SECRET = required("PS_STRIPE_WEBHOOK_SECRET", "whsec_dev")

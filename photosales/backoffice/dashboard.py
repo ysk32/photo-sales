@@ -1,10 +1,11 @@
 """要対応の一覧（A02）。"""
 
+from django.conf import settings
 from django.db.models import Count, Sum
 from procrastinate.contrib.django.models import ProcrastinateJob
 
 from photosales.catalog.models import DeletionRequest, Event, Photo
-from photosales.core.models import SiteSettings
+from photosales.core.models import SiteSettings, StorageUsage
 from photosales.ordering.models import EmailMessage, Order
 from photosales.ordering.services import NOT_SENT
 from photosales.payment.models import WebhookEvent
@@ -42,7 +43,14 @@ def tasks():
          ProcrastinateJob.objects.filter(status="failed").exclude(task_name__in=SHOWN_ELSEWHERE).count(),
          link("admin:procrastinate_procrastinatejob_changelist", status="failed")),
     ]
-    return [{"text": text, "count": count, "url": url} for text, count, url in rows if count]
+    found = [{"text": text, "count": count, "unit": "件", "url": url} for text, count, url in rows if count]
+    usage = StorageUsage.objects.first()
+    if usage and usage.current_level:
+        found.insert(0, {
+            "text": "保存先の容量の上限に近づいています。上限を増やすか、終わったイベントの保存期限を早めてください",
+            "count": usage.percent, "unit": "%", "url": link("admin:catalog_event_changelist"),
+        })
+    return found
 
 
 def context():
@@ -51,6 +59,7 @@ def context():
     return {
         "tasks": tasks(),
         "missing": SiteSettings.load().missing_fields(),
+        "usage": StorageUsage.objects.first(), "storage_limit": settings.STORAGE_LIMIT_BYTES,
         "photo_bytes": total["bytes"] or 0, "photo_count": total["count"],
         "shortcuts": [
             (text, url) for text, url in [

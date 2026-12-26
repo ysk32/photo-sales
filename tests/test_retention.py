@@ -271,3 +271,25 @@ def test_token_is_hidden_in_every_spelling(path):
     from photosales.core.logs import hide_tokens
 
     assert "SECRET" not in hide_tokens(f'"GET {path} HTTP/1.1" 302')
+
+
+# --- 準備中のまま期限を過ぎたイベント ---
+
+def test_expired_draft_is_purged(shop, album, bucket):
+    Event.objects.filter(pk=album.event_id).update(status="draft")
+    fresh = shop.event("準備中の会", status="draft")
+    w.purge_expired_events()
+    assert status(album.event) == "draft" and bucket  # 期限の前は消さない
+    expire(album.event)
+    w.purge_expired_events()
+    assert status(album.event) == "purged" and not bucket
+    assert status(fresh) == "draft"
+    assert AuditLog.objects.filter(action="event_purged", target_id=str(album.event_id)).exists()
+
+
+def test_draft_extended_just_before_the_purge_is_kept(album, bucket):
+    Event.objects.filter(pk=album.event_id).update(status="draft")
+    stale = Event.objects.get(pk=album.event_id)
+    stale.purge_after = timezone.now() - DAY  # 一覧を読んだ後に、運営者が期限を延ばした
+    assert w.purge_event(stale) is False
+    assert status(album.event) == "draft" and bucket

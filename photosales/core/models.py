@@ -79,6 +79,33 @@ class SiteSettings(TimestampedModel):
         return [self._meta.get_field(f).verbose_name for f in self.REQUIRED if not getattr(self, f).strip()]
 
 
+class StorageUsage(models.Model):
+    """保存先の使用量。1日1回数えて、1行だけを書き換える。"""
+
+    LEVELS = (95, 80)  # 知らせる段階（上限に対する%）。高い順
+
+    id = models.SmallIntegerField(primary_key=True, default=1, editable=False)
+    bytes = models.PositiveBigIntegerField("使用量", default=0)
+    files = models.PositiveIntegerField("ファイルの数", default=0)
+    level = models.PositiveSmallIntegerField("知らせた段階", default=0)
+    measured_at = models.DateTimeField("数えた日時")
+
+    class Meta:
+        db_table = "storage_usage"
+        verbose_name = verbose_name_plural = "保存先の使用量"
+        constraints = [models.CheckConstraint(condition=Q(id=1), name="storage_usage_single")]
+
+    @property
+    def percent(self):
+        """上限に対する割合（切り捨て）。上限を決めていなければNone。"""
+        limit = settings.STORAGE_LIMIT_BYTES
+        return self.bytes * 100 // limit if limit > 0 else None
+
+    @property
+    def current_level(self):
+        return next((n for n in self.LEVELS if (self.percent or 0) >= n), 0)
+
+
 class AuditLog(CreatedModel):
     """操作の記録。画面からは変更・削除できない。書くのは core.audit.record() だけ。"""
 

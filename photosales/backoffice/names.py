@@ -23,6 +23,7 @@ JOBS = {
     "discard_unsent_photos": "送信が終わらなかった写真の取り消し（定期）",
     "close_ended_events": "販売終了を過ぎたイベントの終了（定期）",
     "purge_expired_events": "保存期限を過ぎたイベントの写真の削除（定期）",
+    "reconcile_reversals": "返金と異議申立ての照合（定期）", "check_storage_usage": "保存先の容量の確認（定期）",
     "purge_old_records": "古い記録の削除（定期）",
     "procrastinate.builtin_tasks.remove_old_jobs": "終わったジョブの記録の削除",
     "builtin:procrastinate.builtin_tasks.remove_old_jobs": "終わったジョブの記録の削除",

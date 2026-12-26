@@ -66,7 +66,7 @@ class Event(TimestampedModel):
         ("purging", "写真を削除中"), ("purged", "写真を削除済み"),
     ]
     TRANSITIONS = {
-        "draft": {"published"},
+        "draft": {"published", "purging"},
         "published": {"draft", "closed"},
         "closed": {"published", "purging"},
         "purging": {"purged"},

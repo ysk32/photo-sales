@@ -8,7 +8,7 @@ from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
 
 from photosales.catalog.models import DeletionRequest
-from photosales.core.models import SiteSettings
+from photosales.core.models import SiteSettings, StorageUsage
 
 from .links import create_link
 from .models import EmailMessage, Order
@@ -69,7 +69,9 @@ def _waiting_work():
         .values_list("attention_reason").annotate(n=Count("pk"))
     ]
     requests = DeletionRequest.objects.filter(status="received").count()
+    usage = StorageUsage.objects.first()
+    storage = usage.percent if usage and usage.current_level else None
     return {
-        "attention": orders, "deletion_requests": requests, "now": timezone.now(),
-        "total": sum(n for _, n in orders) + requests,
+        "storage_percent": storage, "attention": orders, "deletion_requests": requests, "now": timezone.now(),
+        "total": sum(n for _, n in orders) + requests + (storage is not None),
     }

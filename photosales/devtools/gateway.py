@@ -43,6 +43,16 @@ class DevGateway:
     def list_disputes(self, intent):
         return [DisputeInfo(**d) for d in self._by_intent(intent).disputes]
 
+    def recent_refunds(self, since):  # 模擬の返金は日時を持たないので、すべて返す
+        for row in DevSession.objects.exclude(refunds=[]):
+            for r in row.refunds:
+                yield row.data["payment_intent_id"], RefundInfo(**r)
+
+    def recent_disputes(self, since):
+        for row in DevSession.objects.exclude(disputes=[]):
+            for d in row.disputes:
+                yield row.data["payment_intent_id"], DisputeInfo(**d)
+
     @staticmethod
     def dashboard_url(payment):
         return None

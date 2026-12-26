@@ -3,7 +3,8 @@
 {{ now|date:"Y年n月j日 H:i" }}の時点で、対応待ちは次のとおりです。
 {% for label, count in attention %}
 - 注文: {{ label }}: {{ count }}件{% endfor %}{% if deletion_requests %}
-- 写真の削除・非公開の依頼: {{ deletion_requests }}件{% endif %}{% if not total %}
+- 写真の削除・非公開の依頼: {{ deletion_requests }}件{% endif %}{% if storage_percent is not None %}
+- 保存先の容量が、上限の{{ storage_percent }}%になりました。上限を増やすか、終わったイベントの保存期限を早めてください{% endif %}{% if not total %}
 - 今はありません（すでに対応済みです）{% endif %}
 
 次の管理画面で内容を確認してください。

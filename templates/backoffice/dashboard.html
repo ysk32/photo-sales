@@ -4,12 +4,13 @@
 {% block content %}
 <section class="todo" aria-label="対応すること">
 {% if tasks or missing %}<ul>
-{% for t in tasks %}<li><a href="{{ t.url }}"><span class="todo-count">{{ t.count|intcomma }}<small>件</small></span><span>{{ t.text }}</span></a></li>{% endfor %}
+{% for t in tasks %}<li><a href="{{ t.url }}"><span class="todo-count">{{ t.count|intcomma }}<small>{{ t.unit }}</small></span><span>{{ t.text }}</span></a></li>{% endfor %}
 {% if missing %}<li><a href="{% url 'admin:core_sitesettings_change' 1 %}"><span class="todo-count">{{ missing|length }}<small>項目</small></span><span>サイト設定の必須項目が空です。イベントの販売を始められません</span></a></li>{% endif %}
 </ul>{% else %}<p class="todo-none">対応することはありません</p>{% endif %}
 </section>
 <nav class="operations" aria-label="よく使う操作">{% for text, url in shortcuts %}<a class="op" href="{{ url }}">{{ text }}</a>{% endfor %}</nav>
-<p class="storage">写真の原本: {{ photo_count|intcomma }}枚、{{ photo_bytes|filesizeformat }}（見本などのファイルは含みません）</p>
+<p class="storage">写真の原本: {{ photo_count|intcomma }}枚、{{ photo_bytes|filesizeformat }}{% if not usage %}（見本などのファイルは含みません）{% endif %}</p>
+{% if usage %}<p class="storage">保存先の使用量: {{ usage.bytes|filesizeformat }}{% if storage_limit %}（上限{{ storage_limit|filesizeformat }}の{{ usage.percent }}%）{% endif %}、{{ usage.measured_at|date:"n月j日 H:i" }}時点</p>{% endif %}
 {{ block.super }}
 {% endblock %}
 {% block sidebar %}{% endblock %}
